@@ -230,7 +230,16 @@ export function pdfBytesToFile(pdfBytes: Uint8Array, filename: string): File {
   return new File([blob], filename, { type: 'application/pdf' });
 } */
 /**
+ * Convert PDF bytes directly to a native File object (without base64 conversion)
+ */
+export function pdfBytesToNativeFile(pdfBytes: Uint8Array, filename: string): File {
+  const blob = new Blob([pdfBytes as any], { type: 'application/pdf' });
+  return new File([blob], filename, { type: 'application/pdf' });
+}
+
+/**
  * Convert raw PDF bytes to upload-ready structure
+
  * required by API: { filename, mimeType, fileBase64 }
  */
 export async function pdfBytesToFile(

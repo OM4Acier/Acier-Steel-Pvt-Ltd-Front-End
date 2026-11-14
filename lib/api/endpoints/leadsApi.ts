@@ -51,6 +51,13 @@ export interface Lead {
   uploadedFiles?: FileMetadata[];
   createdBy: string;
   createdByName: string;
+  salesContact?: string;
+  organizationContactDetails?: {
+    clerkId?: string;
+    userId?: string;
+    name?: string;
+    email?: string;
+  };
   existingLeads?: ExistingLeadInfo[];
   createdAt?: string;
   updatedAt?: string;

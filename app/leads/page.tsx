@@ -13,7 +13,7 @@ import {
   User as UserIcon, Calendar, CheckCircle, XCircle, Clock, Plus, Edit, Trash2,
   Phone, History, Loader2, Star, MoreVertical, Upload, Flame,
   Eye, X, AlertTriangle, Paperclip, Bell, Download, MessageCircle, PhoneCall,
-  TrendingUp, LayoutGrid, Filter
+  TrendingUp, LayoutGrid, Filter, Image as ImageIcon
 } from 'lucide-react';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
@@ -34,6 +34,8 @@ import { usePermissionStore } from '@/stores/permission-store';
 import { NAV_COLOR_MAP } from '@/lib/config/colors';
 
 import { leadsApi } from '@/lib/api/endpoints/leadsApi';
+import { usersApi } from '@/lib/api/endpoints/users';
+import { SelectDropdown } from '@/components/ui/SelectDropdown';
 // eslint-disable-next-line @typescript-eslint/no-unused-vars -- WIP: LeadCardV2 swap-in (commented usage below)
 import LeadCardV2 from './components/LeadCardV2';
 import { LeadScrollList } from './components/LeadScrollList';
@@ -1387,6 +1389,93 @@ const LeadFormDialog: React.FC<LeadFormDialogProps> = ({ isOpen, onOpenChange, o
   const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [isHot, setIsHot] = useState(false);
+  const inputHeight = 'h-12';
+
+  // ─── salesContact (cloned verbatim from CreateOrderDialog) ────────────
+  const [selectedSalesExec, setSelectedSalesExec] = useState<{ userId?: string; name?: string; email?: string } | null>(null);
+
+  // Cache the full user list at module scope — user/role membership rarely
+  // changes within a session.
+  const salesExecCacheRef = React.useRef<Array<{ id: string; name: string; email: string }> | null>(null);
+  const salesExecInflightRef = React.useRef<Promise<Array<{ id: string; name: string; email: string }>> | null>(null);
+
+  const fetchSalesExecUsers = React.useCallback(async (): Promise<Array<{ id: string; name: string; email: string }>> => {
+    if (salesExecCacheRef.current) return salesExecCacheRef.current;
+    if (salesExecInflightRef.current) return salesExecInflightRef.current;
+    const inflight = usersApi.getUsers()
+      .then((rawUsers: any) => {
+        const list: any[] = Array.isArray(rawUsers)
+          ? rawUsers
+          : (rawUsers?.users || rawUsers?.data || []);
+        const mapped = list
+          .map((u: any) => ({
+            id: u.clerkId || u.id || u._id || '',
+            name: u.name || `${u.firstName || ''} ${u.lastName || ''}`.trim() || u.email || 'Unknown',
+            email: u.email || u.emailAddress || '',
+          }))
+          .filter((u) => u.id && (u.name || u.email));
+        salesExecCacheRef.current = mapped;
+        return mapped;
+      })
+      .catch((err) => {
+        console.error('Failed to fetch sales executives', err);
+        return [] as Array<{ id: string; name: string; email: string }>;
+      })
+      .finally(() => {
+        salesExecInflightRef.current = null;
+      });
+    salesExecInflightRef.current = inflight;
+    return inflight;
+  }, []);
+
+  // Eagerly populate cache when the dialog opens so the first keystroke is instant.
+  React.useEffect(() => {
+    if (isOpen) {
+      void fetchSalesExecUsers();
+    }
+  }, [isOpen, fetchSalesExecUsers]);
+
+  // ─── salesContact options (single source for the dropdown) ────────────
+  const [orgContactOptions, setOrgContactOptions] = useState<Array<{ value: string; label: string; subLabel: string }>>([]);
+
+  React.useEffect(() => {
+    if (!isOpen) return;
+    let cancelled = false;
+    void fetchSalesExecUsers().then((users) => {
+      if (cancelled) return;
+      const options = users.map((u) => ({ value: `user-${u.id}`, label: u.name, subLabel: u.email }));
+      if (currentUser && !options.some((o) => o.value === `user-${currentUser.id}`)) {
+        options.unshift({
+          value: `user-${currentUser.id}`,
+          label: currentUser.name || currentUser.email,
+          subLabel: currentUser.email,
+        });
+      }
+      setOrgContactOptions(options);
+      if (currentUser && !selectedSalesExec) {
+        const self = users.find((u) => u.id === currentUser.id || u.email === currentUser.email);
+        setSelectedSalesExec(
+          self
+            ? { userId: self.id, name: self.name, email: self.email }
+            : { userId: currentUser.id, name: currentUser.name, email: currentUser.email },
+        );
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [isOpen, fetchSalesExecUsers, currentUser, selectedSalesExec]);
+
+  // The Select needs a `value` of the form `user-<clerkId>`.
+  const selectedSalesExecValue = selectedSalesExec ? `user-${selectedSalesExec.userId}` : undefined;
+
+  // Commit a selection from the dropdown's value (`user-<clerkId>`).
+  const commitSalesExecById = (val: string) => {
+    const id = val.replace(/^user-/, '');
+    const exec = salesExecCacheRef.current?.find((u) => u.id === id);
+    if (!exec) return;
+    setSelectedSalesExec({ userId: exec.id, name: exec.name, email: exec.email });
+  };
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = e.target.files;
@@ -1425,8 +1514,22 @@ const LeadFormDialog: React.FC<LeadFormDialogProps> = ({ isOpen, onOpenChange, o
       return;
     }
 
+    // If a different user was selected as sales executive, pass organizationContactDetails
+    const organizationContactDetails =
+      selectedSalesExec && selectedSalesExec.userId && selectedSalesExec.userId !== currentUser?.id
+        ? { clerkId: selectedSalesExec.userId }
+        : undefined;
+
     onSubmit(
-      { clientName, phone, productInterest, isHot, reminderDate: reminderDate ? format(reminderDate, 'yyyy-MM-dd') : undefined },
+      {
+        clientName,
+        phone,
+        productInterest,
+        isHot,
+        reminderDate: reminderDate ? format(reminderDate, 'yyyy-MM-dd') : undefined,
+        salesContact: selectedSalesExec?.name || currentUser?.name || '',
+        ...(organizationContactDetails ? { organizationContactDetails } : {}),
+      } as Omit<Lead, 'id' | 'leadId' | 'status' | 'editHistory' | 'uploadedFiles' | 'createdBy' | 'createdByName'>,
       selectedFiles,
     );
     resetForm();
@@ -1434,119 +1537,270 @@ const LeadFormDialog: React.FC<LeadFormDialogProps> = ({ isOpen, onOpenChange, o
 
   return (
     <Dialog open={isOpen} onOpenChange={onOpenChange}>
-      <DialogContent className="flex flex-col max-h-[90vh] sm:max-h-[85vh]">
-        <DialogHeader className="flex-shrink-0">
-          <DialogTitle className="text-3xl font-extrabold text-blue-800 dark:text-blue-300">Create New Lead</DialogTitle>
+      <DialogContent className="sm:max-w-2xl md:max-w-3xl w-[96vw] p-0 rounded-[2.5rem] shadow-2xl overflow-hidden flex flex-col h-[94vh] sm:h-auto max-h-[94vh] sm:max-h-[90vh] z-[9000] border-gray-100 dark:border-white/10 backdrop-blur-2xl bg-gradient-to-br from-blue-50 via-indigo-50 to-purple-50 dark:from-gray-900 dark:via-gray-800 dark:to-gray-900">
+        <DialogHeader className="px-6 sm:px-8 py-5 border-b border-gray-100 dark:border-white/5 bg-white/40 dark:bg-gray-900/40 backdrop-blur-md flex-shrink-0">
+          <div className="flex items-center gap-4">
+            <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-blue-600 to-indigo-600 flex items-center justify-center shadow-lg shadow-blue-500/30 text-white flex-shrink-0">
+              <Plus className="w-6 h-6 text-white" />
+            </div>
+            <div>
+              <DialogTitle className="text-xl font-black tracking-tight text-gray-900 dark:text-white bg-clip-text text-transparent bg-gradient-to-r from-blue-700 via-indigo-600 to-purple-600 dark:from-blue-400 dark:via-indigo-400 dark:to-purple-400">
+                Create New Lead
+              </DialogTitle>
+              <p className="text-[10px] uppercase font-bold text-gray-400 dark:text-gray-500 mt-0.5 tracking-widest">
+                Lead Management Portal
+              </p>
+            </div>
+          </div>
         </DialogHeader>
 
         <form onSubmit={handleSubmit} className="flex flex-col min-h-0 flex-grow">
-          <div className="grid gap-4 py-4 overflow-y-auto flex-grow">
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-              <div className="space-y-2 sm:col-span-2">
-                <Label htmlFor="clientName">Client Name</Label>
-                <Input id="clientName" value={clientName} onChange={(e) => setClientName(e.target.value)} required />
+          <div className="flex-1 overflow-y-auto px-4 sm:px-8 py-6 space-y-5 dialog-custom-scrollbar">
+
+            {/* SECTION 1: LEAD & CLIENT OVERVIEW */}
+            <section className="p-4 sm:p-6 rounded-[2rem] bg-white/40 dark:bg-white/5 border border-gray-100 dark:border-white/10 shadow-sm space-y-5">
+              <div className="flex items-center gap-2">
+                <div className="w-7 h-7 rounded-xl bg-blue-50 dark:bg-blue-900/20 flex items-center justify-center text-blue-600 dark:text-blue-400 shadow-sm shadow-blue-500/10">
+                  <UserIcon className="w-3.5 h-3.5" />
+                </div>
+                <h3 className="text-[10px] font-black uppercase text-gray-500 dark:text-gray-400 tracking-widest">
+                  Lead &amp; Client Overview
+                </h3>
               </div>
 
-              <div className="flex flex-col h-full sm:col-span-1 justify-end space-y-2">
-                <Label htmlFor="isHot" className="text-sm font-medium leading-none opacity-0 select-none">Hot Lead</Label>
-                <div
-                  className={`flex items-center justify-between w-full px-3 py-2 border rounded-lg transition-colors cursor-pointer h-10 ${isHot
-                    ? 'border-red-500 bg-red-50 dark:bg-red-900/10'
-                    : 'border-gray-300 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-800/50'
-                    }`}
-                  onClick={() => setIsHot(prev => !prev)}
-                >
-                  <div className="flex items-center space-x-2 text-sm font-medium">
-                    <TrendingUp className={`w-4 h-4 transition-colors ${isHot ? 'text-red-600 dark:text-red-400 animate-pulse' : 'text-gray-400'}`} />
-                    <span className={`${isHot ? 'text-red-600 dark:text-red-400' : 'text-gray-600 dark:text-gray-400'}`}>
-                      {isHot ? 'HOT' : 'Lead'}
-                    </span>
-                  </div>
-                  <Switch
-                    id="isHot"
-                    checked={isHot}
-                    onCheckedChange={setIsHot}
-                    className="data-[state=checked]:bg-red-500"
-                    onClick={(e) => e.stopPropagation()}
+              {/* Row 1: Client Name & Phone Number */}
+              <div className="grid grid-cols-1 md:grid-cols-12 gap-4">
+                <div className="md:col-span-7 space-y-1.5">
+                  <Label htmlFor="clientName" className="flex items-center gap-1 text-[10px] font-bold uppercase text-gray-400 tracking-wider ml-0.5">
+                    <span className="w-0.5 h-2 bg-blue-600 rounded-full"></span> Client Name
+                  </Label>
+                  <Input
+                    id="clientName"
+                    value={clientName}
+                    onChange={(e) => setClientName(e.target.value)}
+                    placeholder="Enter client or company name"
+                    required
+                    className="h-11 rounded-xl bg-white dark:bg-gray-800 border border-gray-200 dark:border-white/10 shadow-inner focus:ring-2 focus:ring-blue-500/30 focus:border-blue-500 transition-all text-sm font-semibold py-2"
+                  />
+                </div>
+
+                <div className="md:col-span-5 space-y-1.5">
+                  <Label htmlFor="phone" className="flex items-center gap-1 text-[10px] font-bold uppercase text-gray-400 tracking-wider ml-0.5">
+                    <span className="w-0.5 h-2 bg-blue-600 rounded-full"></span> Phone Number
+                  </Label>
+                  <Input
+                    id="phone"
+                    type="tel"
+                    value={phone}
+                    onChange={(e) => setPhone(e.target.value)}
+                    placeholder="e.g. 9876543210"
+                    required
+                    maxLength={10}
+                    pattern="\\d{10}"
+                    title="Phone number must be exactly 10 digits"
+                    className="h-11 rounded-xl bg-white dark:bg-gray-800 border border-gray-200 dark:border-white/10 shadow-inner focus:ring-2 focus:ring-blue-500/30 focus:border-blue-500 transition-all text-sm font-semibold font-mono py-2"
                   />
                 </div>
               </div>
-            </div>
 
-            <div className="space-y-2">
-              <Label htmlFor="phone">Phone Number</Label>
-              <Input
-                id="phone"
-                type="tel"
-                value={phone}
-                onChange={(e) => setPhone(e.target.value)}
-                required
-                maxLength={10}
-                pattern="\d{10}"
-                title="Phone number must be exactly 10 digits"
-              />
-            </div>
+              {/* Row 2: Sales Contact, Follow-up Reminder Date & Priority */}
+              <div className="grid grid-cols-1 md:grid-cols-12 gap-4 items-end">
+                <div className="md:col-span-5 space-y-1.5">
+                  <Label htmlFor="leadSalesContact" className="flex items-center gap-1 text-[10px] font-bold uppercase text-gray-400 tracking-wider ml-0.5">
+                    <span className="w-0.5 h-2 bg-blue-600 rounded-full"></span> Sales Contact
+                  </Label>
+                  <SelectDropdown
+                    id="leadSalesContact"
+                    options={orgContactOptions}
+                    value={selectedSalesExecValue}
+                    onValueChange={commitSalesExecById}
+                    placeholder="Choose sales contact"
+                    searchable
+                    searchPlaceholder="Search name or email"
+                    triggerClassName="w-full h-11 rounded-xl bg-white dark:bg-gray-800 border border-gray-200 dark:border-white/10 shadow-inner focus:ring-2 focus:ring-blue-500/30 focus:border-blue-500 transition-all text-sm font-semibold py-2"
+                    contentClassName="z-[10002] rounded-2xl p-2 shadow-xl border-gray-100 dark:border-gray-800 max-h-60 overflow-y-auto"
+                  />
+                </div>
 
-            <div className="space-y-2">
-              <Label htmlFor="productInterest">Product Interest</Label>
-              <Textarea
-                id="productInterest"
-                value={productInterest}
-                onChange={(e) => setProductInterest(e.target.value)}
-                required
-                className="min-h-[60px] max-h-[150px] overflow-y-auto"
-              />
-            </div>
+                <div className="md:col-span-4 space-y-1.5">
+                  <Label htmlFor="reminderDate" className="flex items-center gap-1 text-[10px] font-bold uppercase text-gray-400 tracking-wider ml-0.5">
+                    <span className="w-0.5 h-2 bg-blue-600 rounded-full"></span> Follow-up Date
+                  </Label>
+                  <Input
+                    type="date"
+                    id="reminderDate"
+                    value={reminderDate ? reminderDate.toISOString().split('T')[0] : ''}
+                    onChange={(e) => setReminderDate(e.target.value ? new Date(e.target.value) : undefined)}
+                    min={new Date(new Date().setDate(new Date().getDate() + 1)).toISOString().split('T')[0]}
+                    className="h-11 rounded-xl bg-white dark:bg-gray-800 border border-gray-200 dark:border-white/10 shadow-inner focus:ring-2 focus:ring-blue-500/30 focus:border-blue-500 transition-all text-sm font-semibold py-2"
+                  />
+                </div>
 
-            <div className="space-y-2">
-              <Label htmlFor="reminderDate">Reminder Date</Label>
-              <Input
-                type="date"
-                id="reminderDate"
-                value={reminderDate ? reminderDate.toISOString().split('T')[0] : ''}
-                onChange={(e) => setReminderDate(e.target.value ? new Date(e.target.value) : undefined)}
-                min={new Date(new Date().setDate(new Date().getDate() + 1)).toISOString().split('T')[0]}
-                className="w-full"
-              />
-            </div>
+                <div className="md:col-span-3 space-y-1.5">
+                  <Label htmlFor="isHot" className="flex items-center gap-1 text-[10px] font-bold uppercase text-gray-400 tracking-wider ml-0.5">
+                    <span className="w-0.5 h-2 bg-blue-600 rounded-full"></span> Priority
+                  </Label>
+                  <button
+                    onClick={() => setIsHot((prev) => !prev)}
+                    type="button"
+                    className={`flex items-center justify-between w-full h-11 px-4 rounded-xl cursor-pointer border transition-all ${isHot
+                      ? 'bg-red-50 border-red-200 text-red-700 shadow-sm shadow-red-100'
+                      : 'bg-white dark:bg-gray-800 border-gray-200 dark:border-white/10 text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700'
+                      }`}
+                  >
+                    <div className="flex items-center gap-2">
+                      <TrendingUp
+                        className={`w-4 h-4 transition-colors ${isHot ? 'text-red-600 animate-pulse' : 'text-gray-400'}`}
+                      />
+                      <span className={`font-bold text-[11px] ${isHot ? 'text-red-700' : 'text-gray-500'}`}>
+                        {isHot ? 'HOT' : 'NORMAL'}
+                      </span>
+                    </div>
+                    <Switch
+                      id="isHot"
+                      checked={isHot}
+                      onCheckedChange={setIsHot}
+                      className="scale-75 data-[state=checked]:bg-red-600"
+                      onClick={(e) => e.stopPropagation()}
+                    />
+                  </button>
+                </div>
+              </div>
+            </section>
 
-            <div className="space-y-3 border p-4 rounded-md bg-gray-700/20 border-dashed border-gray-600">
-              <h3 className="font-semibold text-lg text-gray-800 dark:text-gray-100 flex items-center gap-2">
-                <Paperclip className="w-5 h-5" /> Attachments (Optional)
-              </h3>
+            {/* SECTION 2: PRODUCT INTEREST & REQUIREMENTS */}
+            <section className="p-4 sm:p-6 rounded-[2rem] bg-white/40 dark:bg-white/5 border border-gray-100 dark:border-white/10 shadow-sm space-y-4">
+              <div className="flex items-center gap-2">
+                <div className="w-7 h-7 rounded-xl bg-indigo-50 dark:bg-indigo-900/20 flex items-center justify-center text-indigo-600 dark:text-indigo-400 shadow-sm shadow-indigo-500/10">
+                  <Calendar className="w-3.5 h-3.5" />
+                </div>
+                <h3 className="text-[10px] font-black uppercase text-gray-500 dark:text-gray-400 tracking-widest">
+                  Product Interest &amp; Requirements
+                </h3>
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="productInterest" className="flex items-center gap-1 text-[10px] font-bold uppercase text-gray-400 tracking-wider ml-0.5">
+                  <span className="w-0.5 h-2 bg-indigo-600 rounded-full"></span> Product Specifications
+                </Label>
+                <Textarea
+                  id="productInterest"
+                  value={productInterest}
+                  onChange={(e) => setProductInterest(e.target.value)}
+                  placeholder="Material specs, sizes, grade, quantity, delivery requirements…"
+                  required
+                  rows={4}
+                  className="rounded-xl bg-white dark:bg-gray-800 border border-gray-200 dark:border-white/10 shadow-inner focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-500 transition-all text-sm font-medium min-h-[100px] p-4 resize-none"
+                />
+              </div>
+            </section>
+
+            {/* SECTION 3: ATTACHMENTS */}
+            <section className="p-4 sm:p-6 rounded-[2rem] bg-white/40 dark:bg-white/5 border border-gray-100 dark:border-white/10 shadow-sm space-y-4">
+              <div className="flex items-center gap-2">
+                <div className="w-7 h-7 rounded-xl bg-amber-50 dark:bg-amber-900/20 flex items-center justify-center text-amber-600 dark:text-amber-400 shadow-sm shadow-amber-500/10">
+                  <Paperclip className="w-3.5 h-3.5" />
+                </div>
+                <h3 className="text-[10px] font-black uppercase text-gray-500 dark:text-gray-400 tracking-widest">
+                  Attachments
+                </h3>
+              </div>
               <div
-                className="border-2 border-dashed border-gray-300 dark:border-gray-600 rounded-lg p-4 text-center text-gray-500 dark:text-gray-400 hover:border-blue-500 hover:bg-blue-50/20 transition-all duration-200 cursor-pointer"
-                onDragOver={handleDragOver} onDragLeave={handleDragLeave} onDrop={handleDrop}
+                className="border-2 border-dashed border-gray-200 dark:border-white/10 rounded-xl p-8 text-center transition-all duration-200 cursor-pointer bg-gray-50/50 dark:bg-gray-800/30 hover:border-blue-500/50 hover:bg-blue-50/30 dark:hover:bg-blue-900/5"
+                onDragOver={handleDragOver}
+                onDragLeave={handleDragLeave}
+                onDrop={handleDrop}
               >
-                <Input id="lead-files-input" type="file" multiple accept="image/*,.pdf" onChange={handleFileChange} className="hidden" ref={fileInputRef} />
+                <Input
+                  id="lead-files-input"
+                  type="file"
+                  multiple
+                  accept="image/*,.pdf"
+                  onChange={handleFileChange}
+                  className="hidden"
+                  ref={fileInputRef}
+                />
                 <Label htmlFor="lead-files-input" className="cursor-pointer flex flex-col items-center">
-                  <Upload className="w-8 h-8 mb-2" />
-                  Drag & drop files here, or <span className="text-blue-600 font-medium">click to browse</span>
+                  <div className="w-12 h-12 rounded-2xl bg-blue-50 dark:bg-blue-900/20 text-blue-600 dark:text-blue-400 flex items-center justify-center mb-3 shadow-sm shadow-blue-100/50">
+                    <Upload className="w-6 h-6" />
+                  </div>
+                  <span className="text-sm font-bold text-gray-700 dark:text-gray-200">
+                    Drag &amp; drop files here
+                  </span>
+                  <span className="text-[10px] text-gray-500 dark:text-gray-400 mt-1 uppercase tracking-wider font-medium">
+                    or <span className="text-blue-600 dark:text-blue-400 font-black">browse</span> &bull; Images &amp; PDFs
+                  </span>
                 </Label>
               </div>
+
               {selectedFiles.length > 0 && (
-                <div className="space-y-2 mt-4">
-                  <h5 className="font-semibold text-lg text-gray-800 dark:text-gray-200">Selected Files:</h5>
-                  <ul className="space-y-1">
-                    {selectedFiles.map((file, index) => (
-                      <li key={index} className="flex items-center justify-between bg-gray-100 dark:bg-gray-700 p-2 rounded-md text-sm">
-                        <span className="truncate">{file.name}</span>
-                        <Button variant="ghost" size="sm" onClick={() => handleRemoveFile(index)} className="text-red-500 hover:text-red-700">
-                          <X className="w-4 h-4" />
-                        </Button>
-                      </li>
-                    ))}
+                <div className="space-y-2 mt-2">
+                  <span className="text-[10px] font-bold uppercase text-gray-400 tracking-wider">
+                    Selected Files ({selectedFiles.length})
+                  </span>
+                  <ul className="space-y-1.5">
+                    {selectedFiles.map((file, index) => {
+                      const ext = file.name.split('.').pop()?.toLowerCase();
+                      const isPdf = ext === 'pdf';
+                      return (
+                        <li
+                          key={index}
+                          className={`flex items-center justify-between px-4 py-3 rounded-xl text-xs font-medium shadow-sm border ${
+                            isPdf
+                              ? 'bg-red-50 dark:bg-red-900/10 border-red-100 dark:border-red-800/50 text-red-800 dark:text-red-200'
+                              : 'bg-white dark:bg-gray-800 border-gray-100 dark:border-white/5 text-gray-700 dark:text-gray-200'
+                          }`}
+                        >
+                          <div className="flex items-center gap-2.5 truncate min-w-0">
+                            {isPdf ? (
+                              <div className="w-5 h-5 rounded-lg flex items-center justify-center bg-red-100 text-red-600 shrink-0">
+                                <X className="w-2.5 h-2.5" />
+                              </div>
+                            ) : (
+                              <div className="w-5 h-5 rounded-lg flex items-center justify-center bg-gray-100 dark:bg-gray-700 text-gray-600 dark:text-gray-300 shrink-0">
+                                <ImageIcon className="w-2.5 h-2.5" />
+                              </div>
+                            )}
+                            <span className="font-semibold truncate">{file.name}</span>
+                          </div>
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            type="button"
+                            onClick={() => handleRemoveFile(index)}
+                            className="h-8 w-8 p-0 rounded-lg text-red-500 hover:text-red-700 hover:bg-red-50 dark:hover:bg-red-900/20 transition-colors"
+                          >
+                            <X className="w-4 h-4" />
+                          </Button>
+                        </li>
+                      );
+                    })}
                   </ul>
                 </div>
               )}
-            </div>
+            </section>
           </div>
 
-          <DialogFooter className="flex-shrink-0">
-            <Button variant="outline" type="button" onClick={() => onOpenChange(false)} disabled={isSaving}>Cancel</Button>
-            <Button type="submit" disabled={isSaving}>
-              {isSaving ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <Plus className="w-4 h-4 mr-2" />}
-              Create Lead
+          <DialogFooter className="px-6 sm:px-8 py-4 border-t border-gray-100 dark:border-white/5 bg-gray-50/50 dark:bg-gray-900/50 backdrop-blur-md flex-shrink-0 flex items-center justify-between sm:justify-between">
+            <Button
+              variant="ghost"
+              type="button"
+              onClick={() => onOpenChange(false)}
+              disabled={isSaving}
+              className="h-12 px-6 rounded-2xl font-black text-xs text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-800 transition-all"
+            >
+              Cancel
+            </Button>
+            <Button
+              type="submit"
+              disabled={isSaving}
+              className="h-12 px-8 rounded-2xl font-black text-xs shadow-2xl bg-blue-600 hover:bg-blue-700 text-white shadow-blue-600/20 active:scale-95 transition-all flex items-center gap-2"
+            >
+              {isSaving ? (
+                <Loader2 className="w-4 h-4 animate-spin" />
+              ) : (
+                <CheckCircle className="w-4 h-4" />
+              )}
+              <span>Create Lead</span>
             </Button>
           </DialogFooter>
         </form>
@@ -1893,7 +2147,7 @@ const LeadDetailsDialog: React.FC<LeadDetailsDialogProps> = (props) => {
                       onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
                       className="h-8 text-sm"
                       maxLength={10}
-                      pattern="\d{10}"
+                      pattern="\\d{10}"
                       title="Phone number must be exactly 10 digits"
                       type="tel"
                     />

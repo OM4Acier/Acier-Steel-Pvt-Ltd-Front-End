@@ -40,6 +40,8 @@ export interface ClientStatusCardProps {
   canEditPartDelivery: boolean;
   canEditHighPriority: boolean;
   canEditStatusSelect: boolean;
+  deoNo?: string;
+  onShowMessage?: (msg: { type: 'success' | 'error' | 'info' | 'warning'; text: string }) => void;
 }
 
 export interface DeliveryVehicleCardProps {
