@@ -149,5 +149,18 @@ export interface DeoNumbersByPrefix {
   [prefix: string]: DeoNumbers;
 }
 
+export interface TriggerCompletedResponse {
+  success: boolean;
+  deoNo: string;
+  status: OrderStatus | string;
+  target: 'client' | 'all';
+  results: Array<{
+    success: boolean;
+    recipient: string;
+    templateName?: string;
+    error?: string;
+  }>;
+}
+
 export type ViewType = 'orders' | 'users';
 export type DisplayMode = 'grouped' | 'grid';

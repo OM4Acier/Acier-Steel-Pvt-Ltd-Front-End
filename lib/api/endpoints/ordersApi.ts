@@ -5,6 +5,7 @@ import {
   UserProfile,
   EditHistoryEntry,
   DeoNumbersByPrefix,
+  TriggerCompletedResponse,
 } from '@/app/orders/types';
 
 /**
@@ -136,6 +137,26 @@ export const ordersApi = {
   // DEO Numbers
   fetchRecentOrderNumbers: async (): Promise<DeoNumbersByPrefix> => {
     const res = await apiClient.get<DeoNumbersByPrefix>('/recent-numbers/ORDER');
+    if (!res) throw new Error('Request cancelled');
+    return res;
+  },
+
+  /**
+   * POST /api/orders/:deoNo/trigger-review
+   *
+   * Triggers the OrderStatus.COMPLETED notification template without mutating the order in the database.
+   *
+   * @param deoNo - DEO number of the order to trigger completion notification for.
+   * @param target - Recipient target: 'client' (default) or 'all'.
+   */
+  triggerCompletedNotification: async (
+    deoNo: string,
+    target: 'client' | 'all' = 'client'
+  ): Promise<TriggerCompletedResponse> => {
+    const res = await apiClient.post<TriggerCompletedResponse>(
+      `/orders/${encodeURIComponent(deoNo)}/trigger-review`,
+      { target }
+    );
     if (!res) throw new Error('Request cancelled');
     return res;
   },

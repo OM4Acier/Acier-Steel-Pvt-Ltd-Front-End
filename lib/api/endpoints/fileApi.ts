@@ -1,4 +1,5 @@
 import { apiClient, axiosInstance } from '../client';
+import { uploadsV2Api } from './uploadsV2Api';
 
 export interface UploadedFile {
   fileId: string;
@@ -135,4 +136,9 @@ export const fileApi = {
   getDownloadUrl: (fileId: string): string => {
     return `https://drive.google.com/uc?export=download&id=${fileId}`;
   },
+
+  /**
+   * Uploads V2 endpoint hub for high performance multipart uploads
+   */
+  v2: uploadsV2Api,
 };

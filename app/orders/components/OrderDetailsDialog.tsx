@@ -38,8 +38,9 @@ import {
   replaceCustomerInfoBlock,
   replaceCustomerField,
 } from '../customerInfoBlock';
-import { processFilesToPdf, pdfBytesToFile, formatFileSize } from '@/lib/utils/pdfMergeUtils';
+import { processFilesToPdf, pdfBytesToFile, pdfBytesToNativeFile, formatFileSize } from '@/lib/utils/pdfMergeUtils';
 import { fileApi } from '@/lib/api/endpoints/fileApi';
+import { uploadsV2Api } from '@/lib/api/endpoints/uploadsV2Api';
 import ClientStatusCard from './cards/ClientStatusCard';
 import DeliveryVehicleCard from './cards/DeliveryVehicleCard';
 import ProductDetailsCard from './cards/ProductDetailsCard';
@@ -636,7 +637,11 @@ export const OrderDetailsDialog: React.FC<OrderDetailsDialogProps> = ({
     onShowMessage({ type: 'info', text: 'Deleting file...' });
 
     try {
-      await apiService.deleteFile(fileId);
+      if (stage === 'invoice') {
+        await uploadsV2Api.deleteFile('orders', fileId);
+      } else {
+        await apiService.deleteFile(fileId);
+      }
       await refreshCurrentOrderFromServer(currentOrder.deoNo);
       onShowMessage({ type: 'success', text: 'File deleted successfully!' });
     } catch (e: any) {
@@ -958,7 +963,22 @@ export const OrderDetailsDialog: React.FC<OrderDetailsDialogProps> = ({
             text: `Processing ${upload.files.length} file(s) for ${upload.stage}...`,
           });
 
-          if (upload.stage === 'productVoiceNote' || upload.stage === 'invoiceVoiceNote') {
+          if (upload.stage === 'invoice') {
+            // Upload to V2 route in PDF format without converting to base64
+            const { pdfBytes, filename } = await processFilesToPdf(upload.files, upload.stage);
+            const nativePdfFile = pdfBytesToNativeFile(pdfBytes, filename);
+            onShowMessage({
+              type: 'info',
+              text: `Created ${filename} (${formatFileSize(pdfBytes.length)})`,
+            });
+
+            await uploadsV2Api.uploadFiles({
+              module: 'orders',
+              category: 'invoice',
+              parentId: currentOrder.deoNo,
+              files: [nativePdfFile],
+            });
+          } else if (upload.stage === 'productVoiceNote' || upload.stage === 'invoiceVoiceNote') {
             await fileApi.uploadFiles(currentOrder.deoNo, upload.files, upload.stage, 'order');
             onShowMessage({
               type: 'info',
@@ -1172,6 +1192,8 @@ export const OrderDetailsDialog: React.FC<OrderDetailsDialogProps> = ({
                 canEditPartDelivery={canEditPartDelivery}
                 canEditHighPriority={canEditHighPriority}
                 canEditStatusSelect={canEditStatusSelect}
+                deoNo={currentOrder?.deoNo}
+                onShowMessage={onShowMessage}
               />
 
               <DeliveryVehicleCard
