@@ -1596,8 +1596,6 @@ const LeadFormDialog: React.FC<LeadFormDialogProps> = ({ isOpen, onOpenChange, o
                     placeholder="e.g. 9876543210"
                     required
                     maxLength={10}
-                    pattern="\\d{10}"
-                    title="Phone number must be exactly 10 digits"
                     className="h-11 rounded-xl bg-white dark:bg-gray-800 border border-gray-200 dark:border-white/10 shadow-inner focus:ring-2 focus:ring-blue-500/30 focus:border-blue-500 transition-all text-sm font-semibold font-mono py-2"
                   />
                 </div>
@@ -2147,8 +2145,6 @@ const LeadDetailsDialog: React.FC<LeadDetailsDialogProps> = (props) => {
                       onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
                       className="h-8 text-sm"
                       maxLength={10}
-                      pattern="\\d{10}"
-                      title="Phone number must be exactly 10 digits"
                       type="tel"
                     />
                   ) : (
