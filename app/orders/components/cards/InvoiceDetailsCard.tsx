@@ -13,6 +13,18 @@ import { PermissionGate } from '@/components/PermissionGate';
 
 const EMPTY_AUDIO_FILES: File[] = [];
 
+// Stored invoice dates can be full ISO datetimes (e.g. "2026-11-18T00:00:00.000Z"),
+// which a native `type="date"` input cannot display. Normalize to a local yyyy-mm-dd.
+const toDateInputValue = (value?: string): string => {
+  if (!value) return '';
+  const d = new Date(value);
+  if (Number.isNaN(d.getTime())) return '';
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+};
+
 const InvoiceDetailsCard: React.FC<InvoiceDetailsCardProps> = ({
   isEditMode, deoNo, currentUserProfile,
   invoiceDetails, invoiceNo, invoiceIssueDate,
@@ -90,13 +102,13 @@ const InvoiceDetailsCard: React.FC<InvoiceDetailsCardProps> = ({
               <Input
                 id="invoiceIssueDate"
                 type="date"
-                value={invoiceIssueDate ?? ''}
+                value={toDateInputValue(invoiceIssueDate)}
                 onChange={onTextChange}
                 className="w-full h-9 bg-gray-50 dark:bg-gray-800 border-gray-300 dark:border-gray-600 text-sm"
               />
             ) : (
               <span className="text-sm text-gray-800 dark:text-gray-200 p-2 border rounded-md block h-9 flex items-center">
-                {invoiceIssueDate ? invoiceIssueDate.split('T')[0] : 'N/A'}
+                {toDateInputValue(invoiceIssueDate) || 'N/A'}
               </span>
             )}
           </div>
