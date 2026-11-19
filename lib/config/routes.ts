@@ -126,6 +126,7 @@ export const ROUTES = {
   INVENTROTY:       '/inventory',
   ACCOUNT:          '/account',
   SHEET_HISTORY:    '/sheet-history',
+  SHEETS_API_TEST:  '/sheets-api-test',
   } as const;
 
 export type AppRoute = (typeof ROUTES)[keyof typeof ROUTES];
@@ -304,6 +305,18 @@ export const PROTECTED_ROUTES: RouteConfig[] = [
     label:                'Tasks',
     icon:                 ListTodo,
     navColor:             'violet',
+    showInNav:            false,
+  },
+{
+    // Dev-only Sheets API harness. Hidden from nav, no role check — same
+    // treatment as /test and /test-api. The page itself gates on Clerk
+    // sign-in and on the local-allowlist env before any mutating call.
+    path:                 '/sheets-api-test',
+    permission:           'public',
+    kind:                 'internal',
+    anonymous:            false,
+    label:                'Sheets API Test',
+    icon:                 FlaskConical,
     showInNav:            false,
   },
 {
