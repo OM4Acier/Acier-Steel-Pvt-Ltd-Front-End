@@ -140,7 +140,7 @@ export const AddMasterListDialog: React.FC<AddMasterListDialogProps> = ({
                           setValues((prev) => ({ ...prev, [field.field]: value }))
                         }
                         placeholder={`Select ${field.header || field.field}`}
-                        triggerClassName={`${inputHeight} w-full py-2 rounded-2xl bg-white dark:bg-gray-900 border-gray-100 shadow-sm text-sm font-bold`}
+                        triggerClassName={`${inputHeight} w-full py-2 data-[size=default]:h-12 rounded-2xl bg-white dark:bg-gray-900 border-gray-100 shadow-sm text-sm font-bold`}
                         contentClassName="z-[10001] rounded-2xl p-2 shadow-2xl border-gray-100 max-h-60 overflow-y-auto"
                       />
                     ) : (
