@@ -32,6 +32,8 @@ import {
 const SHEET_KEY = 'Master_List';
 /** Only these fields are dropdowns; every other field is free text. */
 const SELECT_FIELDS = new Set(['type', 'level']);
+/** Required regardless of the sheet metadata's `required` flag. */
+const REQUIRED_FIELDS = new Set(['type', 'level']);
 
 interface AddMasterListDialogProps {
   isOpen: boolean;
@@ -62,6 +64,10 @@ export const AddMasterListDialog: React.FC<AddMasterListDialogProps> = ({
 
   const formFields = fields.filter((field) => !HIDDEN_APPEND_FIELDS.has(field.field));
   const hasValues = Object.values(values).some((value) => value.trim() !== '');
+  const missingRequired = formFields.some(
+    (field) =>
+      (field.required || REQUIRED_FIELDS.has(field.field)) && !values[field.field]?.trim(),
+  );
 
   const closeDialog = () => {
     setValues({});
@@ -74,7 +80,7 @@ export const AddMasterListDialog: React.FC<AddMasterListDialogProps> = ({
     const row = Object.fromEntries(
       Object.entries(values).filter(([, value]) => value.trim() !== ''),
     );
-    if (!hasValues) return;
+    if (!hasValues || missingRequired) return;
 
     setSubmitting(true);
     setError(null);
@@ -119,11 +125,12 @@ export const AddMasterListDialog: React.FC<AddMasterListDialogProps> = ({
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               {formFields.map((field) => {
                 const isSelect = SELECT_FIELDS.has(field.field);
+                const isRequired = field.required || REQUIRED_FIELDS.has(field.field);
                 const options = field.field === 'type' ? typeOptions : levelOptions;
                 return (
                   <div key={field.field} className="space-y-2">
                     <Label className="text-[10px] font-bold uppercase text-gray-400 ml-1">
-                      {field.header || field.field}{field.required ? ' *' : ''}
+                      {field.header || field.field}{isRequired ? ' *' : ''}
                     </Label>
                     {isSelect ? (
                       <SelectDropdown
@@ -133,12 +140,12 @@ export const AddMasterListDialog: React.FC<AddMasterListDialogProps> = ({
                           setValues((prev) => ({ ...prev, [field.field]: value }))
                         }
                         placeholder={`Select ${field.header || field.field}`}
-                        triggerClassName={`${inputHeight} rounded-2xl w-full bg-white dark:bg-gray-900 border-gray-100 shadow-sm text-sm font-bold`}
+                        triggerClassName={`${inputHeight} w-full py-2 rounded-2xl bg-white dark:bg-gray-900 border-gray-100 shadow-sm text-sm font-bold`}
                         contentClassName="z-[10001] rounded-2xl p-2 shadow-2xl border-gray-100 max-h-60 overflow-y-auto"
                       />
                     ) : (
                       <Input
-                        className={`${inputHeight} rounded-2xl bg-white dark:bg-gray-900 border-gray-100 shadow-sm text-sm font-bold`}
+                        className={`${inputHeight} py-2 rounded-2xl bg-white dark:bg-gray-900 border-gray-100 shadow-sm text-sm font-bold`}
                         value={values[field.field] ?? ''}
                         onChange={(event) =>
                           setValues((prev) => ({
@@ -146,13 +153,18 @@ export const AddMasterListDialog: React.FC<AddMasterListDialogProps> = ({
                             [field.field]: event.target.value,
                           }))
                         }
-                        placeholder={field.required ? 'required' : 'optional'}
+                        placeholder={`Enter ${field.header || field.field}`}
                       />
                     )}
                   </div>
                 );
               })}
             </div>
+            {missingRequired && (
+              <p className="px-1 pt-1 text-[10px] font-bold uppercase text-amber-600">
+                Type and Level are required.
+              </p>
+            )}
             {error && (
               <p className="px-3 pt-2 text-xs text-destructive">{error}</p>
             )}
@@ -170,7 +182,7 @@ export const AddMasterListDialog: React.FC<AddMasterListDialogProps> = ({
             </Button>
             <Button
               onClick={handleSubmit}
-              disabled={submitting || !hasValues}
+              disabled={submitting || !hasValues || missingRequired}
               className="h-12 px-10 rounded-2xl font-black text-xs bg-blue-600 hover:bg-blue-700 text-white shadow-2xl shadow-blue-600/20 transition-all active:scale-95"
             >
               {submitting ? (
