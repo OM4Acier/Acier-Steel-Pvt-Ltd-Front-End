@@ -39,6 +39,7 @@ import {
   LogIn,
   KeyRound,
   FlaskConical,
+  Search,
 } from 'lucide-react';
 import { canRole, type NewPermission } from './permissions';
 import { NavColor } from './colors';
@@ -126,6 +127,7 @@ export const ROUTES = {
   INVENTROTY:       '/inventory',
   ACCOUNT:          '/account',
   SHEETS_API_TEST:  '/sheets-api-test',
+  MASTER_LIST:      '/master-list',
   } as const;
 
 export type AppRoute = (typeof ROUTES)[keyof typeof ROUTES];
@@ -293,6 +295,15 @@ export const PROTECTED_ROUTES: RouteConfig[] = [
     label:                'Tasks',
     icon:                 ListTodo,
     navColor:             'violet',
+    showInNav:            false,
+  },
+{
+    path:                 ROUTES.MASTER_LIST,
+    permission:           'leads:read',
+    kind:                 'internal',
+    anonymous:            false,
+    label:                'Master List',
+    icon:                 Search,
     showInNav:            false,
   },
 {
