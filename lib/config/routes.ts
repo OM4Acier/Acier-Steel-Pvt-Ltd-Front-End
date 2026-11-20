@@ -125,7 +125,6 @@ export const ROUTES = {
   REPORTS:          '/reports',
   INVENTROTY:       '/inventory',
   ACCOUNT:          '/account',
-  SHEET_HISTORY:    '/sheet-history',
   SHEETS_API_TEST:  '/sheets-api-test',
   } as const;
 
@@ -281,17 +280,6 @@ export const PROTECTED_ROUTES: RouteConfig[] = [
     label:                'Account',
     icon:                 User,
     showInNav:            false,
-  },
-{
-    path:                 ROUTES.SHEET_HISTORY,
-    permission:           'sheet-history:read',
-    kind:                 'internal',
-    anonymous:false,
-    label:                'Sheet History',
-    icon:                 FileText,
-    navColor:             'sky',
-    showInNav:            true,
-    navOrder:             12,
   },
 {
     // Was MISSING from PROTECTED_ROUTES entirely — the nav entry for tasks is
