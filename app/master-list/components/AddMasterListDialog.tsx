@@ -3,9 +3,9 @@
 /**
  * app/master-list/components/AddMasterListDialog.tsx
  *
- * Modal form for appending one Master_List row. Visual language follows
- * app/orders/components/CreateOrderDialog.tsx: icon header, rounded cards,
- * scrollable body and a Close/Submit footer.
+ * Glass control-center modal for appending one Master_List row.
+ * Fields stay metadata-driven; grouping is only a layout aid and unknown
+ * fields fall into an "Additional details" section.
  */
 
 import React, { useState } from 'react';
@@ -21,7 +21,16 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { SelectDropdown } from '@/components/ui/SelectDropdown';
 import { apiClient } from '@/lib/api/client';
-import { Check, Loader2, Plus, UserPlus } from 'lucide-react';
+import {
+  AlertCircle,
+  Check,
+  FileText,
+  Layers,
+  Loader2,
+  MapPin,
+  Plus,
+  UserRound,
+} from 'lucide-react';
 import {
   HIDDEN_APPEND_FIELDS,
   type AppendResponse,
@@ -30,10 +39,17 @@ import {
 } from '../types';
 
 const SHEET_KEY = 'Master_List';
-/** Only these fields are dropdowns; every other field is free text. */
 const SELECT_FIELDS = new Set(['type', 'level']);
-/** Required regardless of the sheet metadata's `required` flag. */
 const REQUIRED_FIELDS = new Set(['type', 'level']);
+
+const FIELD_GROUPS = [
+  { title: 'Identity', icon: UserRound, fields: ['company', 'contactName', 'phone1', 'phone2', 'email'] },
+  { title: 'Address & tax', icon: MapPin, fields: ['address', 'city', 'gstNo', 'website'] },
+  { title: 'Classification', icon: Layers, fields: ['type', 'level', 'topClient', 'otherTags', 'inInterakt', 'source'] },
+  { title: 'Notes', icon: FileText, fields: ['notes'] },
+] as const;
+
+const GROUPED_FIELDS = new Set<string>(FIELD_GROUPS.flatMap((group) => group.fields));
 
 interface AddMasterListDialogProps {
   isOpen: boolean;
@@ -56,18 +72,23 @@ export const AddMasterListDialog: React.FC<AddMasterListDialogProps> = ({
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const sectionCardClass =
-    'p-2 sm:p-4 rounded-[2rem] bg-gray-50/30 dark:bg-white/5 border border-gray-100 dark:border-white/10 space-y-1';
-  const sectionLabelClass =
-    'text-[10px] font-black uppercase text-blue-600 flex items-center gap-2 px-1';
-  const inputHeight = 'h-12';
-
   const formFields = fields.filter((field) => !HIDDEN_APPEND_FIELDS.has(field.field));
   const hasValues = Object.values(values).some((value) => value.trim() !== '');
   const missingRequired = formFields.some(
     (field) =>
       (field.required || REQUIRED_FIELDS.has(field.field)) && !values[field.field]?.trim(),
   );
+
+  const groups = FIELD_GROUPS
+    .map((group) => ({
+      ...group,
+      fields: formFields.filter((field) => (group.fields as readonly string[]).includes(field.field)),
+    }))
+    .filter((group) => group.fields.length > 0);
+  const extraFields = formFields.filter((field) => !GROUPED_FIELDS.has(field.field));
+
+  const controlClass =
+    'h-12 py-2 rounded-xl border border-gray-200/70 dark:border-white/10 bg-white/80 dark:bg-gray-900/60 shadow-sm text-sm font-bold placeholder:font-medium focus-visible:border-blue-500 focus-visible:ring-4 focus-visible:ring-blue-500/10';
 
   const closeDialog = () => {
     setValues({});
@@ -95,100 +116,126 @@ export const AddMasterListDialog: React.FC<AddMasterListDialogProps> = ({
     }
   };
 
-  return (
-    <Dialog
-      open={isOpen}
-      onOpenChange={(open) => { if (!open) closeDialog(); }}
+  const renderField = (field: SheetField) => {
+    const isSelect = SELECT_FIELDS.has(field.field);
+    const isRequired = field.required || REQUIRED_FIELDS.has(field.field);
+    const invalid = isRequired && !values[field.field]?.trim();
+    const options = field.field === 'type' ? typeOptions : levelOptions;
+    const label = field.header || field.field;
+
+    return (
+      <div key={field.field} className="space-y-1.5">
+        <Label className="text-[10px] font-black uppercase tracking-wider text-gray-400 ml-1">
+          {label}{isRequired ? ' *' : ''}
+        </Label>
+        {isSelect ? (
+          <SelectDropdown
+            options={options.map((value) => ({ value, label: value }))}
+            value={values[field.field] || undefined}
+            onValueChange={(value) =>
+              setValues((prev) => ({ ...prev, [field.field]: value }))
+            }
+            placeholder={`Select ${label}`}
+            triggerClassName={`${controlClass} w-full data-[size=default]:h-12`}
+            contentClassName="z-[10001] rounded-xl p-2 shadow-2xl border-gray-100 max-h-60 overflow-y-auto"
+          />
+        ) : (
+          <Input
+            className={controlClass}
+            value={values[field.field] ?? ''}
+            onChange={(event) =>
+              setValues((prev) => ({ ...prev, [field.field]: event.target.value }))
+            }
+            placeholder={`Enter ${label}`}
+          />
+        )}
+        {invalid && (
+          <p className="flex items-center gap-1 px-1 text-[10px] font-bold text-destructive">
+            <AlertCircle className="h-3 w-3" /> {label} is required
+          </p>
+        )}
+      </div>
+    );
+  };
+
+  const renderSection = (
+    title: string,
+    Icon: React.ComponentType<{ className?: string }>,
+    sectionFields: SheetField[],
+  ) => (
+    <section
+      key={title}
+      className="rounded-2xl border border-white/60 dark:border-white/10 bg-white/60 dark:bg-white/5 p-4 sm:p-5 shadow-sm backdrop-blur-xl"
     >
-      <DialogContent className="sm:max-w-200 md:max-w-250 w-[96vw] p-0 rounded-[2.5rem] shadow-2xl overflow-hidden flex flex-col h-[98vh] sm:h-auto max-h-[98vh] sm:max-h-[92vh] z-[9000] border-white/20 backdrop-blur-2xl bg-white dark:bg-gray-900">
-        <DialogHeader className="px-8 py-5 border-b border-gray-100 dark:border-white/5 bg-white/40 dark:bg-gray-900/40 backdrop-blur-md">
+      <div className="mb-4 flex items-center gap-2">
+        <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-blue-500/10 text-blue-600 dark:text-blue-400">
+          <Icon className="h-3.5 w-3.5" />
+        </span>
+        <h3 className="text-[10px] font-black uppercase tracking-widest text-gray-500 dark:text-gray-300">
+          {title}
+        </h3>
+        <span className="ml-auto rounded-full bg-blue-500/10 px-2 py-0.5 text-[10px] font-black text-blue-600 dark:text-blue-400">
+          {sectionFields.length}
+        </span>
+      </div>
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+        {sectionFields.map(renderField)}
+      </div>
+    </section>
+  );
+
+  return (
+    <Dialog open={isOpen} onOpenChange={(open) => { if (!open) closeDialog(); }}>
+      <DialogContent className="sm:max-w-3xl w-[96vw] p-0 rounded-[2rem] border border-white/30 bg-white/85 dark:bg-gray-900/85 shadow-2xl shadow-blue-600/20 backdrop-blur-2xl overflow-hidden flex flex-col h-[98vh] sm:h-auto max-h-[98vh] sm:max-h-[92vh] z-[9000]">
+        <DialogHeader className="px-6 sm:px-8 py-6 border-b border-white/50 dark:border-white/10 bg-gradient-to-r from-blue-600/10 via-indigo-500/5 to-transparent">
           <div className="flex items-center gap-4">
-            <div className="w-12 h-12 rounded-2xl bg-blue-600 flex items-center justify-center shadow-lg shadow-blue-500/20">
-              <UserPlus className="w-6 h-6 text-white" />
+            <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-blue-600 to-indigo-600 shadow-lg shadow-indigo-500/25">
+              <UserRound className="h-6 w-6 text-white" />
             </div>
-            <div>
-              <DialogTitle className="text-xl font-black tracking-tight">
+            <div className="min-w-0">
+              <DialogTitle className="bg-gradient-to-r from-blue-600 to-indigo-600 bg-clip-text text-xl font-black tracking-tight text-transparent">
                 Add Master List Record
               </DialogTitle>
-              <p className="text-[10px] uppercase font-bold text-gray-400 mt-0.5">
-                Master List
-              </p>
+              <div className="mt-1 flex items-center gap-2">
+                <p className="text-[10px] font-bold uppercase tracking-widest text-gray-400">
+                  Master List
+                </p>
+                <span className="rounded-full bg-blue-500/10 px-2.5 py-0.5 text-[9px] font-black uppercase tracking-widest text-blue-600 dark:text-blue-400">
+                  New record
+                </span>
+              </div>
             </div>
           </div>
         </DialogHeader>
 
-        <div className="flex-1 overflow-y-auto px-4 sm:px-8 py-8 space-y-5 dialog-custom-scrollbar">
-          <section className={sectionCardClass}>
-            <h3 className={sectionLabelClass}>
-              <Plus className="w-3.5 h-3.5" /> Record Details
-            </h3>
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              {formFields.map((field) => {
-                const isSelect = SELECT_FIELDS.has(field.field);
-                const isRequired = field.required || REQUIRED_FIELDS.has(field.field);
-                const options = field.field === 'type' ? typeOptions : levelOptions;
-                return (
-                  <div key={field.field} className="space-y-2">
-                    <Label className="text-[10px] font-bold uppercase text-gray-400 ml-1">
-                      {field.header || field.field}{isRequired ? ' *' : ''}
-                    </Label>
-                    {isSelect ? (
-                      <SelectDropdown
-                        options={options.map((value) => ({ value, label: value }))}
-                        value={values[field.field] || undefined}
-                        onValueChange={(value) =>
-                          setValues((prev) => ({ ...prev, [field.field]: value }))
-                        }
-                        placeholder={`Select ${field.header || field.field}`}
-                        triggerClassName={`${inputHeight} w-full py-2 data-[size=default]:h-12 rounded-2xl bg-white dark:bg-gray-900 border-gray-100 shadow-sm text-sm font-bold`}
-                        contentClassName="z-[10001] rounded-2xl p-2 shadow-2xl border-gray-100 max-h-60 overflow-y-auto"
-                      />
-                    ) : (
-                      <Input
-                        className={`${inputHeight} py-2 rounded-2xl bg-white dark:bg-gray-900 border-gray-100 shadow-sm text-sm font-bold`}
-                        value={values[field.field] ?? ''}
-                        onChange={(event) =>
-                          setValues((prev) => ({
-                            ...prev,
-                            [field.field]: event.target.value,
-                          }))
-                        }
-                        placeholder={`Enter ${field.header || field.field}`}
-                      />
-                    )}
-                  </div>
-                );
-              })}
-            </div>
-            {missingRequired && (
-              <p className="px-1 pt-1 text-[10px] font-bold uppercase text-amber-600">
-                Type and Level are required.
-              </p>
-            )}
-            {error && (
-              <p className="px-3 pt-2 text-xs text-destructive">{error}</p>
-            )}
-          </section>
+        <div className="flex-1 space-y-4 overflow-y-auto px-4 sm:px-8 py-6 dialog-custom-scrollbar">
+          {groups.map((group) => renderSection(group.title, group.icon, group.fields))}
+          {extraFields.length > 0 && renderSection('Additional details', Plus, extraFields)}
+          {error && (
+            <p className="flex items-center gap-2 rounded-xl border border-destructive/30 bg-destructive/5 px-4 py-3 text-xs font-bold text-destructive">
+              <AlertCircle className="h-4 w-4" /> {error}
+            </p>
+          )}
         </div>
 
-        <DialogFooter className="px-8 py-6 border-t border-gray-100 dark:border-white/5 bg-white/80 dark:bg-gray-900/80 backdrop-blur-xl">
-          <div className="flex w-full items-center justify-end gap-5">
+        <DialogFooter className="px-6 sm:px-8 py-5 border-t border-white/50 dark:border-white/10 bg-white/70 dark:bg-gray-900/70 backdrop-blur-xl">
+          <div className="flex w-full items-center justify-end gap-3">
             <Button
               variant="ghost"
               onClick={closeDialog}
-              className="h-12 px-8 rounded-2xl font-black text-xs text-gray-400 hover:bg-gray-50 transition-all"
+              className="h-12 rounded-xl px-7 font-black text-xs text-gray-400 hover:bg-gray-50 dark:hover:bg-white/5 transition-all"
             >
               Close
             </Button>
             <Button
               onClick={handleSubmit}
               disabled={submitting || !hasValues || missingRequired}
-              className="h-12 px-10 rounded-2xl font-black text-xs bg-blue-600 hover:bg-blue-700 text-white shadow-2xl shadow-blue-600/20 transition-all active:scale-95"
+              className="h-12 rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 px-9 font-black text-xs text-white shadow-lg shadow-indigo-500/25 transition-all hover:from-blue-700 hover:to-indigo-700 active:scale-95 disabled:opacity-50"
             >
               {submitting ? (
-                <Loader2 className="w-4 h-4 animate-spin mr-3" />
+                <Loader2 className="mr-3 h-4 w-4 animate-spin" />
               ) : (
-                <Check className="w-4 h-4 mr-3" />
+                <Check className="mr-3 h-4 w-4" />
               )}
               Submit
             </Button>
