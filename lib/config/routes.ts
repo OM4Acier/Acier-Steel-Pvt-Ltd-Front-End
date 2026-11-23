@@ -39,6 +39,7 @@ import {
   LogIn,
   KeyRound,
   FlaskConical,
+  Search,
 } from 'lucide-react';
 import { canRole, type NewPermission } from './permissions';
 import { NavColor } from './colors';
@@ -125,7 +126,8 @@ export const ROUTES = {
   REPORTS:          '/reports',
   INVENTROTY:       '/inventory',
   ACCOUNT:          '/account',
-  SHEET_HISTORY:    '/sheet-history',
+  SHEETS_API_TEST:  '/sheets-api-test',
+  MASTER_LIST:      '/master-list',
   } as const;
 
 export type AppRoute = (typeof ROUTES)[keyof typeof ROUTES];
@@ -155,7 +157,7 @@ export const PROTECTED_ROUTES: RouteConfig[] = [
     icon:                 CheckCircle2,
     navColor:             'green',
     showInNav:            true,
-    navOrder:             2,
+    navOrder:             12,
 
   },
 {
@@ -268,7 +270,6 @@ export const PROTECTED_ROUTES: RouteConfig[] = [
     navColor:             'cyan', // Updated to Cyan
     showInNav:            true,
     navOrder:             11,
-    navBadge:             'New',
   },
 {
     path:                 ROUTES.ACCOUNT,
@@ -282,17 +283,6 @@ export const PROTECTED_ROUTES: RouteConfig[] = [
     showInNav:            false,
   },
 {
-    path:                 ROUTES.SHEET_HISTORY,
-    permission:           'sheet-history:read',
-    kind:                 'internal',
-    anonymous:false,
-    label:                'Sheet History',
-    icon:                 FileText,
-    navColor:             'sky',
-    showInNav:            true,
-    navOrder:             12,
-  },
-{
     // Was MISSING from PROTECTED_ROUTES entirely — the nav entry for tasks is
     // the external mytaskacier URL above, but app/tasks/page.tsx is a real
     // route. Without this entry the fail-closed guard would 404 every user,
@@ -304,6 +294,29 @@ export const PROTECTED_ROUTES: RouteConfig[] = [
     label:                'Tasks',
     icon:                 ListTodo,
     navColor:             'violet',
+    showInNav:            false,
+  },
+{
+    path:                 ROUTES.MASTER_LIST,
+    permission:           'leads:read',
+    kind:                 'internal',
+    anonymous:            false,
+    label:                'Master List',
+    icon:                 Search,
+    navColor:             'sky',
+    showInNav:            true,
+    navOrder:             2,
+  },
+{
+    // Dev-only Sheets API harness. Hidden from nav, no role check — same
+    // treatment as /test and /test-api. The page itself gates on Clerk
+    // sign-in and on the local-allowlist env before any mutating call.
+    path:                 '/sheets-api-test',
+    permission:           'public',
+    kind:                 'internal',
+    anonymous:            false,
+    label:                'Sheets API Test',
+    icon:                 FlaskConical,
     showInNav:            false,
   },
 {

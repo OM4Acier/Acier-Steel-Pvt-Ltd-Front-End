@@ -128,7 +128,7 @@
   --animate-shimmer-slide: shimmer-slide 1.8s ease-in-out infinite;
   --animate-slow-spin: slow-spin 8s linear infinite;
 
-  /* Aurora / sheet-history theme animations */
+  /* Aurora theme animations */
   --animate-aurora-1: aurora-1 20s ease-in-out infinite alternate;
   --animate-aurora-2: aurora-2 24s ease-in-out infinite alternate;
   --animate-aurora-3: aurora-3 28s ease-in-out infinite alternate;

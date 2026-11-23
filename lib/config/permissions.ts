@@ -203,9 +203,8 @@ export function getAllSystems(): string[] {
 // re-import it here.
 
 // ---------------------------------------------------------------------------
-// Resources — 11. Merges the 7 systems in ./permissions.ts with the modules
-// that only ever existed in types/permissions.ts AppModule, plus sheet-history
-// which existed in neither.
+// Resources — 10. Merges the 7 systems in ./permissions.ts with the modules
+// that only ever existed in types/permissions.ts AppModule.
 // ---------------------------------------------------------------------------
 
 export const RESOURCES = [
@@ -219,7 +218,6 @@ export const RESOURCES = [
   'visitors',
   'reports',
   'users',
-  'sheet-history',
 ] as const;
 
 export type Resource = (typeof RESOURCES)[number];
@@ -286,8 +284,6 @@ export type NewPermission = `${Resource}:${Action | LifecycleAction}`;
  *               download anywhere under app/reports. The gate is real but the
  *               affordance does not exist yet.
  * - users       read + manage. Matches users:manage verbatim.
- * - sheet-history read only. app/sheet-history has no download, CSV or export
- *               path of any kind. `export` is therefore NOT included.
  */
 export const RESOURCE_ACTIONS: Record<Resource, readonly NewPermission[]> = {
   orders: [
@@ -340,7 +336,6 @@ export const RESOURCE_ACTIONS: Record<Resource, readonly NewPermission[]> = {
   ],
   reports: ['reports:read', 'reports:export'],
   users: ['users:read', 'users:manage'],
-  'sheet-history': ['sheet-history:read'],
 };
 
 /** Flattened view of every permission that exists, for super-admin short-circuit. */
@@ -390,7 +385,6 @@ export const ROLE_PERMISSIONS: Partial<Record<UserRole, readonly NewPermission[]
     'customers:read', 'customers:create', 'customers:update', 'customers:delete',
     'attendance:read',
     'visitors:read', 'visitors:create', 'visitors:update',
-    'sheet-history:read',
   ],
   // reports:read → super-admin, accountant
   // purchases:approve → super-admin, accountant
@@ -405,7 +399,6 @@ export const ROLE_PERMISSIONS: Partial<Record<UserRole, readonly NewPermission[]
     'customers:read', 'customers:delete',
     'attendance:read',
     'visitors:read', 'visitors:create',
-    'sheet-history:read',
   ],
   // tasks:update / tasks:assign → super-admin, operations
   // orders:dispatch → super-admin, operations
@@ -416,7 +409,6 @@ export const ROLE_PERMISSIONS: Partial<Record<UserRole, readonly NewPermission[]
     'tasks:read', 'tasks:create', 'tasks:update', 'tasks:assign',
     'attendance:read', 'attendance:update',
     'visitors:read', 'visitors:create',
-    'sheet-history:read',
   ],
   // read-only on purchases, attendance and visitors. Cannot create purchases:
   // SYSTEM_PERMISSIONS gives purchases:create to super-admin, purchase-entry

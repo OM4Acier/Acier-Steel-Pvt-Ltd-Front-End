@@ -69,6 +69,27 @@ The core routing and feature-specific logic using Next.js App Router.
 - `LoadingContext.tsx`: Global loading state management.
 - `NavbarExtensionContext.tsx`: Dynamic navbar actions.
 
+## Sheets API test harness (dev-only)
+
+`app/sheets-api-test/` exercises the backend `/api/sheets-data` routes from the
+browser. It is a hidden, unlisted route — it has no nav entry and is not
+deployed anywhere by design. The page loads sheet keys, fields and option lists
+from `GET /` and `GET /config`; nothing about the sheets is hardcoded.
+
+Setup in `.env.local` (all values are build-time `NEXT_PUBLIC_*` because this
+app uses static export):
+
+```
+NEXT_PUBLIC_SHEETS_TEST_API_BASE=http://localhost:5000/api
+NEXT_PUBLIC_SHEETS_TEST_LOCAL_HOSTS=localhost,127.0.0.1
+```
+
+Restart `npm run dev` after changing env. Click **Load sheets & config** first,
+then use the per-route panels. Every request gets a fresh Clerk session token;
+append and refresh require both an allowlisted local host and an explicit
+confirmation showing the target URL and payload. Leave the allowlist empty to
+keep all writes disabled.
+
 ## Learn More
 
 To learn more about Next.js, take a look at the following resources:

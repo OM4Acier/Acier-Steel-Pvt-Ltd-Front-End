@@ -637,7 +637,7 @@ export const OrderDetailsDialog: React.FC<OrderDetailsDialogProps> = ({
     onShowMessage({ type: 'info', text: 'Deleting file...' });
 
     try {
-      if (stage === 'invoice') {
+      if (stage === 'invoice' || stage === 'vehicle') {
         await uploadsV2Api.deleteFile('orders', fileId);
       } else {
         await apiService.deleteFile(fileId);
@@ -963,7 +963,7 @@ export const OrderDetailsDialog: React.FC<OrderDetailsDialogProps> = ({
             text: `Processing ${upload.files.length} file(s) for ${upload.stage}...`,
           });
 
-          if (upload.stage === 'invoice') {
+          if (upload.stage === 'invoice' || upload.stage === 'vehicle') {
             // Upload to V2 route in PDF format without converting to base64
             const { pdfBytes, filename } = await processFilesToPdf(upload.files, upload.stage);
             const nativePdfFile = pdfBytesToNativeFile(pdfBytes, filename);
@@ -974,7 +974,7 @@ export const OrderDetailsDialog: React.FC<OrderDetailsDialogProps> = ({
 
             await uploadsV2Api.uploadFiles({
               module: 'orders',
-              category: 'invoice',
+              category: upload.stage,
               parentId: currentOrder.deoNo,
               files: [nativePdfFile],
             });
