@@ -270,7 +270,6 @@ export const PROTECTED_ROUTES: RouteConfig[] = [
     navColor:             'cyan', // Updated to Cyan
     showInNav:            true,
     navOrder:             11,
-    navBadge:             'New',
   },
 {
     path:                 ROUTES.ACCOUNT,
@@ -304,7 +303,9 @@ export const PROTECTED_ROUTES: RouteConfig[] = [
     anonymous:            false,
     label:                'Master List',
     icon:                 Search,
-    showInNav:            false,
+    navColor:             'sky',
+    showInNav:            true,
+    navOrder:             12,
   },
 {
     // Dev-only Sheets API harness. Hidden from nav, no role check — same
