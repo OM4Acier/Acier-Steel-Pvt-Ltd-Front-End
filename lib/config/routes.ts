@@ -157,7 +157,7 @@ export const PROTECTED_ROUTES: RouteConfig[] = [
     icon:                 CheckCircle2,
     navColor:             'green',
     showInNav:            true,
-    navOrder:             2,
+    navOrder:             12,
 
   },
 {
@@ -305,7 +305,7 @@ export const PROTECTED_ROUTES: RouteConfig[] = [
     icon:                 Search,
     navColor:             'sky',
     showInNav:            true,
-    navOrder:             12,
+    navOrder:             2,
   },
 {
     // Dev-only Sheets API harness. Hidden from nav, no role check — same
