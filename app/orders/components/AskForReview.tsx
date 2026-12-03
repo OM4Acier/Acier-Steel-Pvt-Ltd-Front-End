@@ -8,8 +8,8 @@ import { Copy, Check, Share2, Eye, MessageCircle } from 'lucide-react';
 import { UserStarIcon } from '@/components/icons/UserStarIcon';
 
 // Configurable Google review URL (replace with the actual URL)
-const GOOGLE_REVIEW_URL = '<google review url>';
-const REVIEW_MESSAGE = `Hi , thank you for your business! Leave a review here: ${GOOGLE_REVIEW_URL}`;
+const GOOGLE_REVIEW_URL = 'https://g.page/r/CWzUsHlORa3vEBM/review';
+const REVIEW_MESSAGE = `Hi {{Client Name}}, thank you so much for trusting Acier Steel Private Limited with your order! We loved working with you. If you have a quick moment, we’d truly appreciate your feedback here: ${GOOGLE_REVIEW_URL}`;
 const REVIEW_IMAGE_URL = '/images/review/acier-review-card.png';
 
 type AskForReviewView = 'options' | 'preview';
