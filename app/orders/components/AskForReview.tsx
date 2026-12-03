@@ -6,10 +6,11 @@ import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Copy, Check, Share2, Eye, MessageCircle } from 'lucide-react';
 import { UserStarIcon } from '@/components/icons/UserStarIcon';
+import { formatContactNumberForWhatsApp } from '../fileUtils';
 
 // Configurable Google review URL (replace with the actual URL)
 const GOOGLE_REVIEW_URL = 'https://g.page/r/CWzUsHlORa3vEBM/review';
-const REVIEW_MESSAGE = `Hi {{Client Name}}, thank you so much for trusting Acier Steel Private Limited with your order! We loved working with you. If you have a quick moment, we’d truly appreciate your feedback here: ${GOOGLE_REVIEW_URL}`;
+const REVIEW_MESSAGE = `Hi, thank you so much for trusting Acier Steel Private Limited with your order! We loved working with you. If you have a quick moment, we’d truly appreciate your feedback here: ${GOOGLE_REVIEW_URL}`;
 const REVIEW_IMAGE_URL = '/images/review/acier-review-card.png';
 
 type AskForReviewView = 'options' | 'preview';
@@ -81,26 +82,56 @@ export const AskForReview: React.FC<AskForReviewProps> = ({
   const handleWebShare = async (e: React.MouseEvent) => {
     e.stopPropagation();
     if (!validateOrder()) return;
-    if (navigator.share) {
-      try {
+    if (!navigator.share) {
+      showMessage({ type: 'info', text: 'Web Share is not supported on this browser' });
+      return;
+    }
+
+    try {
+      await navigator.clipboard.writeText(REVIEW_MESSAGE);
+      setCopied(true);
+    } catch {
+      // Clipboard write is best-effort for apps that strip text alongside files
+    }
+
+    try {
+      const response = await fetch(REVIEW_IMAGE_URL);
+      const blob = await response.blob();
+      const file = new File([blob], 'acier-review-card.png', {
+        type: blob.type || 'image/png',
+      });
+
+      if (navigator.canShare?.({ files: [file] })) {
+        showMessage({
+          type: 'info',
+          text: 'Message copied to clipboard in case the app drops text.',
+        });
+        await navigator.share({
+          title: 'Ask for Review',
+          text: REVIEW_MESSAGE,
+          files: [file],
+        });
+      } else {
         await navigator.share({
           title: 'Ask for Review',
           text: REVIEW_MESSAGE,
         });
-      } catch (err) {
-        if ((err as Error)?.name !== 'AbortError') {
-          showMessage({ type: 'error', text: 'Failed to share message' });
-        }
       }
-    } else {
-      showMessage({ type: 'info', text: 'Web Share is not supported on this browser' });
+    } catch (err) {
+      if ((err as Error)?.name !== 'AbortError') {
+        showMessage({ type: 'error', text: 'Failed to share message' });
+      }
     }
   };
 
   const handleShareWhatsApp = (e: React.MouseEvent) => {
     e.stopPropagation();
     if (!validateOrder()) return;
-    window.open(`https://wa.me/?text=${encodeURIComponent(REVIEW_MESSAGE)}`, '_blank');
+    const formattedNumber = formatContactNumberForWhatsApp(contactNo);
+    window.open(
+      `https://wa.me/${formattedNumber}?text=${encodeURIComponent(REVIEW_MESSAGE)}`,
+      '_blank'
+    );
   };
 
   return (
