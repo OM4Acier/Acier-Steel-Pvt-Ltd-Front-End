@@ -1,12 +1,8 @@
 // components/OrderCard.tsx - Individual Order Card Component
 
-import React, { useState } from 'react';
-import { toast } from 'sonner';
+import React from 'react';
 import { Card, CardContent, CardHeader } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
-import { UserStarIcon } from '@/components/icons/UserStarIcon';
-import { ordersApi } from '@/lib/api/endpoints/ordersApi';
 import {
   User as UserIcon,
   Phone,
@@ -17,10 +13,10 @@ import {
   XCircle,
   Zap, // Added Zap icon for High Priority
   AlertCircle, // Added AlertCircle for unpaid status
-  Loader2,
 } from 'lucide-react';
 
 import { Order, TransportProvider, CustomerPaymentStatus } from '../types';
+import { AskForReview } from './AskForReview';
 
 export interface PaymentBadgeProps {
   status?: CustomerPaymentStatus | string;
@@ -93,29 +89,6 @@ export const OrderCard: React.FC<OrderCardProps> = ({
   // Apply visual indication for High Priority, Payment Status, and transport
   const transportProvider = order?.details?.transportProvider;
   const transportStyle = transportProvider ? TRANSPORT_STYLES[transportProvider] : null;
-
-  const [isTriggeringReview, setIsTriggeringReview] = useState(false);
-
-  const handleAskForReview = async () => {
-    if (!order.deoNo) {
-      toast.error('DEO Number is missing');
-      return;
-    }
-
-    setIsTriggeringReview(true);
-    try {
-      const response = await ordersApi.triggerCompletedNotification(order.deoNo, 'client');
-      if (response.success) {
-        toast.success('Review request notification sent successfully to client!');
-      } else {
-        toast.error('Failed to send review request notification.');
-      }
-    } catch (error: any) {
-      toast.error(error?.message || 'Error triggering review notification');
-    } finally {
-      setIsTriggeringReview(false);
-    }
-  };
 
   const isUnpaid = order?.customerPaymentStatus === CustomerPaymentStatus.NEW_UNPAID;
 
@@ -213,24 +186,7 @@ export const OrderCard: React.FC<OrderCardProps> = ({
         {/* Ask For Review — Completed orders only */}
         {order.status === 'Completed' && order.deoNo && (
           <div className="pt-1">
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={(e) => {
-                e.stopPropagation();
-                void handleAskForReview();
-              }}
-              disabled={isTriggeringReview}
-              className="h-8 px-3 text-xs font-semibold text-amber-600 dark:text-amber-400 border-amber-300 dark:border-amber-600 hover:bg-amber-50 dark:hover:bg-amber-950/40 flex items-center gap-1.5 transition-colors shadow-sm"
-            >
-              {isTriggeringReview ? (
-                <Loader2 className="w-3.5 h-3.5 animate-spin text-amber-600 dark:text-amber-400" />
-              ) : (
-                <UserStarIcon className="w-4 h-4 text-amber-600 dark:text-amber-400" />
-              )}
-              <span>{isTriggeringReview ? 'SENDING...' : 'ASK FOR REVIEW'}</span>
-            </Button>
+            <AskForReview deoNo={order.deoNo} contactNo={order.contactNo || ''} view="options" />
           </div>
         )}
 

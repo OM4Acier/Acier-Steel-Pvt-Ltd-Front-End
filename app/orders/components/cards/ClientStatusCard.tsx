@@ -1,5 +1,5 @@
 // app/orders/components/cards/ClientStatusCard.tsx
-import React, { useState } from 'react';
+import React from 'react';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Badge } from '@/components/ui/badge';
@@ -8,10 +8,8 @@ import { Switch } from '@/components/ui/switch';
 import { Button } from '@/components/ui/button';
 import {
   User as UserIcon, Phone, MessageCircle, Calendar, Package, Zap,
-  DollarSign, History, ChevronDown, ChevronUp, Edit2, MapPin, Loader2,
+  DollarSign, History, ChevronDown, ChevronUp, Edit2, MapPin,
 } from 'lucide-react';
-import { UserStarIcon } from '@/components/icons/UserStarIcon';
-import { ordersApi } from '@/lib/api/endpoints/ordersApi';
 import {
   isOperations,
 } from '../../permissions';
@@ -25,6 +23,7 @@ import {
   ORDER_STATUS_OPTIONS,
   buildShippingOptions,
 } from '../../selectOptions';
+import { AskForReview } from '../AskForReview';
 
 const ClientStatusCard: React.FC<ClientStatusCardProps> = ({
   isEditMode, role, status, customerPaymentStatus, client, contactNo,
@@ -47,38 +46,6 @@ const ClientStatusCard: React.FC<ClientStatusCardProps> = ({
   deoNo,
   onShowMessage,
 }: ClientStatusCardProps) => {
-  const [isTriggeringReview, setIsTriggeringReview] = useState(false);
-
-  const handleAskForReview = async () => {
-    if (!deoNo) {
-      onShowMessage?.({ type: 'error', text: 'DEO Number is missing' });
-      return;
-    }
-
-    setIsTriggeringReview(true);
-    try {
-      const response = await ordersApi.triggerCompletedNotification(deoNo, 'client');
-      if (response.success) {
-        onShowMessage?.({
-          type: 'success',
-          text: 'Review request notification sent successfully to client!',
-        });
-      } else {
-        onShowMessage?.({
-          type: 'error',
-          text: 'Failed to send review request notification.',
-        });
-      }
-    } catch (error: any) {
-      onShowMessage?.({
-        type: 'error',
-        text: error?.message || 'Error triggering review notification',
-      });
-    } finally {
-      setIsTriggeringReview(false);
-    }
-  };
-
   const showEditClient = isEditMode && canEditClient;
   const showEditContact = isEditMode && canEditContact;
   const showEditPaymentStatus = isEditMode && canEditPaymentStatus;
@@ -125,21 +92,7 @@ const ClientStatusCard: React.FC<ClientStatusCardProps> = ({
           {/* Ask For Review Button */}
           {deoNo && (
             <div className="pt-1">
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={handleAskForReview}
-                disabled={isTriggeringReview}
-                className="h-8 px-3 text-xs font-semibold text-amber-600 dark:text-amber-400 border-amber-300 dark:border-amber-600 hover:bg-amber-50 dark:hover:bg-amber-950/40 flex items-center gap-1.5 transition-colors shadow-sm"
-              >
-                {isTriggeringReview ? (
-                  <Loader2 className="w-3.5 h-3.5 animate-spin text-amber-600 dark:text-amber-400" />
-                ) : (
-                  <UserStarIcon className="w-4 h-4 text-amber-600 dark:text-amber-400" />
-                )}
-                <span>{isTriggeringReview ? 'SENDING...' : 'ASK FOR REVIEW'}</span>
-              </Button>
+              <AskForReview deoNo={deoNo} contactNo={contactNo} view="preview" onShowMessage={onShowMessage} />
             </div>
           )}
         </div>
