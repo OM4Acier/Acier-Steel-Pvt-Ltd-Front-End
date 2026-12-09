@@ -9,9 +9,10 @@
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { apiClient } from '@/lib/api/client';
+import { usePermissionStore } from '@/stores/permission-store';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Loader2, Plus, Search } from 'lucide-react';
+import { Loader2, Plus, RefreshCw, Search } from 'lucide-react';
 import AddMasterListDialog from './components/AddMasterListDialog';
 import {
   type ConfigResponse,
@@ -46,6 +47,10 @@ export default function MasterListPage() {
   const [searched, setSearched] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [isRefreshing, setIsRefreshing] = useState(false);
+
+  const role = usePermissionStore((s) => s.role);
+  const isSuperAdmin = role === 'super-admin';
 
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const requestIdRef = useRef(0);
@@ -119,6 +124,19 @@ export default function MasterListPage() {
     }
   }, [sortField]);
 
+  const handleRefresh = useCallback(async () => {
+    if (isRefreshing) return;
+    setIsRefreshing(true);
+    try {
+      await apiClient.post<void>(`/sheets-data/${SHEET_KEY}/refresh`);
+      await search(query);
+    } catch {
+      setError('Refresh failed. Please try again.');
+    } finally {
+      setIsRefreshing(false);
+    }
+  }, [isRefreshing, query, search]);
+
   const handleChange = (event: React.ChangeEvent<HTMLInputElement>) => {
     const value = event.target.value;
     setQuery(value);
@@ -148,12 +166,24 @@ export default function MasterListPage() {
             Type any text to find matching records. Results update as you type.
           </p>
         </div>
-        {writable && (
-          <Button onClick={() => setAddOpen(true)} className="h-11 rounded-2xl font-black text-xs px-6">
-            <Plus className="w-4 h-4 mr-2" />
-            Add Record
-          </Button>
-        )}
+        <div className="flex flex-wrap items-center gap-2">
+          {writable && (
+            <Button onClick={() => setAddOpen(true)} className="h-11 rounded-2xl font-black text-xs px-6">
+              <Plus className="w-4 h-4 mr-2" />
+              Add Record
+            </Button>
+          )}
+          {isSuperAdmin && (
+            <Button
+              onClick={handleRefresh}
+              disabled={isRefreshing}
+              className="h-11 rounded-2xl font-black text-xs px-6"
+            >
+              {isRefreshing ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <RefreshCw className="w-4 h-4 mr-2" />}
+              Refresh
+            </Button>
+          )}
+        </div>
       </div>
 
       <div className="relative">
