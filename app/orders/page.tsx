@@ -8,7 +8,8 @@ import { toast } from 'sonner';
 // Import Types
 import {
   Order,
-  DisplayMode,
+  ViewType,
+  EffectivePriorityBuckets,
   DialogMessageType,
   DeoNumbersByPrefix,
 } from './types';
@@ -34,6 +35,9 @@ import {
 
 // Import Components
 import { MainContent } from './components/MainContent';
+import { PlanModeView } from './components/PlanModeView';
+import { Button } from '@/components/ui/button';
+import { isSuperAdmin } from './permissions';
 import { CreateOrderDialog } from './components/CreateOrderDialog';
 import { OrderDetailsDialog } from './components/OrderDetailsDialog';
 import { STATUS_ICONS } from './components/OrderCard';
@@ -95,7 +99,11 @@ export default function OrdersView() {
   const [isFetchingOrders, setIsFetchingOrders] = useState(false);
 
   // UI State
-  const [displayMode, setDisplayMode] = useState<DisplayMode>('grouped');
+  const [viewType, setViewType] = useState<ViewType>('orders');
+  const [effectivePriority, setEffectivePriority] = useState<EffectivePriorityBuckets | undefined>(undefined);
+  const [activePriorityDate, setActivePriorityDate] = useState<string>(() =>
+    new Date().toISOString().slice(0, 10)
+  );
   const [dialogMessage, setDialogMessage] = useState<DialogMessageType>({ type: '', text: '' });
 
   // Dialog State
@@ -300,42 +308,32 @@ export default function OrdersView() {
     }
   }, [dialogMessage]);
 
-  // ============================================================================
-  // Order Filtering & Sorting
-  // ============================================================================
-
-  const filteredAndSortedOrders = useMemo(() => {
-    const filtered = orders;
-    return sortOrdersByDeo(filtered, displayMode);
-  }, [orders, displayMode]);
-
-  // Group orders by status
-
-  const sortedOrdersCompleted = filteredAndSortedOrders.filter((o) => o.status === 'Completed');
-  const sortedOrdersCancelled = filteredAndSortedOrders.filter((o) => o.status === 'Cancelled');
-  const combinedCompletedCancelledOrders = [...sortedOrdersCompleted, ...sortedOrdersCancelled];
-
-  if (displayMode === 'grouped') {
-    combinedCompletedCancelledOrders.sort((a, b) => {
-      const aParsed = parseDeoNumber(a.deoNo);
-      const bParsed = parseDeoNumber(b.deoNo);
-      if (aParsed.base === bParsed.base) {
-        return bParsed.suffixNum - aParsed.suffixNum;
-      }
-      return bParsed.base.localeCompare(aParsed.base);
-    });
-  }
-
-
-
   // ── state ──────────────────────────────────────────────────────
   const [sortMode, setSortMode] = useState<SortMode>(ORDER_SORT_MODE.BY_DEO);
 
   const { created, approved, ready_for_dispatch, dispatched, closed } = useGroupedOrders({
     orders,
-    displayMode,
-    sortMode
+    sortMode,
+    effectivePriority,
   });
+
+  const fetchEffectivePriority = useCallback(async () => {
+    try {
+      const res = await ordersApi.getEffectivePriority();
+      setEffectivePriority(res.buckets);
+      if (res.activeDate) {
+        setActivePriorityDate(res.activeDate);
+      }
+    } catch {
+      // Priority endpoint may not be deployed yet; fall back to default sorting
+    }
+  }, []);
+
+  useEffect(() => {
+    if (currentUserProfile) {
+      void fetchEffectivePriority();
+    }
+  }, [currentUserProfile, fetchEffectivePriority]);
 
 
 
@@ -364,19 +362,15 @@ export default function OrdersView() {
         {/* ── Divider ── */}
         <div className="h-5 w-px bg-gray-300 dark:bg-gray-500 mx-1" />
 
-        {/* ── Layout toggle ── */}
-        <LayoutList
-          className={`w-5 h-5 ${displayMode === 'grouped' ? 'text-blue-600' : 'text-gray-400'}`}
-        />
-        <Switch
-          id="display-mode"
-          checked={displayMode === 'grid'}
-          onCheckedChange={(checked) => setDisplayMode(checked ? 'grid' : 'grouped')}
-          disabled={!currentUserProfile}
-        />
-        <LayoutGrid
-          className={`w-5 h-5 ${displayMode === 'grid' ? 'text-blue-600' : 'text-gray-400'}`}
-        />
+        {currentUserProfile && (isSuperAdmin(currentUserProfile.role) || permissions?.includes('orders:prioritize')) && (
+          <Button
+            variant={viewType === 'plan' ? 'default' : 'outline'}
+            size="sm"
+            onClick={() => setViewType((prev) => (prev === 'plan' ? 'orders' : 'plan'))}
+          >
+            {viewType === 'plan' ? 'Orders View' : 'Plan Mode'}
+          </Button>
+        )}
 
         {currentUserProfile && (getCreateShortcuts(currentUserProfile.role).some(s => s.id === 'order') || permissions?.includes('orders:create')) && (
                     <NavButton
@@ -402,9 +396,19 @@ export default function OrdersView() {
 
       <main className="max-w-full mx-auto px-4 md:px-10 py-6 sm:px-6 mt-6">
         {currentUserProfile ? (
+          viewType === 'plan' && (isSuperAdmin(currentUserProfile.role) || permissions?.includes('orders:prioritize')) ? (
+            <PlanModeView
+              userId={currentUserProfile.id}
+              orders={orders}
+              initialDate={activePriorityDate}
+              onPlanSaved={() => {
+                void fetchEffectivePriority();
+                void fetchOrders();
+              }}
+              onExitPlanMode={() => setViewType('orders')}
+            />
+          ) : (
             <MainContent
-              displayMode={displayMode}
-              filteredAndSortedOrders={filteredAndSortedOrders}
               ordersCreated={created}
               ordersApproved={approved}
               ordersReadyForDispatch={ready_for_dispatch}
@@ -415,6 +419,7 @@ export default function OrdersView() {
               statusIcons={STATUS_ICONS}
               gridLayoutClasses={GRID_LAYOUT_CLASSES}
             />
+          )
         ) : (
           <div className="col-span-full text-center py-10 text-gray-500 dark:text-gray-400 text-lg">
             Please log in to view the application.
@@ -460,14 +465,4 @@ export default function OrdersView() {
       />
     </div>
   );
-}
-
-// Helper function (kept local for compatibility)
-function parseDeoNumber(deo: string | undefined | null) {
-  const deoString = String(deo || '');
-  const match = deoString.match(/^(.*?)(-([A-Z]))?$/);
-  const base = match ? match[1] : deoString;
-  const suffixChar = match ? match[3] : undefined;
-  const suffixNum = suffixChar ? suffixChar.charCodeAt(0) - 'A'.charCodeAt(0) + 1 : 0;
-  return { base, suffixNum };
 }

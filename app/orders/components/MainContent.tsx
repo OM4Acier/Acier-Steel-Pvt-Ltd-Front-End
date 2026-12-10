@@ -4,13 +4,11 @@ import React, { useMemo } from 'react';
 import { Card, CardContent, CardHeader } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 
-import { Order, DisplayMode } from '../types';
+import { Order } from '../types';
 import { groupOrdersByDate } from '../orderUtils';
 import { OrderCard } from './OrderCard';
 
 interface MainContentProps {
-  displayMode: DisplayMode;
-  filteredAndSortedOrders: Order[];
   ordersCreated: Order[];
   ordersApproved: Order[];
   ordersReadyForDispatch: Order[];
@@ -24,8 +22,6 @@ interface MainContentProps {
 }
 
 export const MainContent: React.FC<MainContentProps> = ({
-  displayMode,
-  filteredAndSortedOrders,
   ordersCreated,
   ordersApproved,
   ordersReadyForDispatch,
@@ -41,10 +37,7 @@ export const MainContent: React.FC<MainContentProps> = ({
   }, [combinedCompletedCancelledOrders]);
 
   return (
-    <>
-    
-      {displayMode === 'grouped' ? (
-        <div className="space-y-8">
+    <div className="space-y-8">
           {/* Order Created Section */}
           {ordersCreated.length > 0 && (
             <Card className="rounded-2xl shadow-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800">
@@ -182,27 +175,5 @@ export const MainContent: React.FC<MainContentProps> = ({
             </Card>
           )}
         </div>
-      ) : (
-        // Grid View
-        <Card className="rounded-2xl shadow-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800">
-          <CardHeader className="p-4 bg-blue-600 text-white text-lg font-semibold flex items-center justify-between rounded-t-xl">
-            <Badge className="bg-white text-blue-600 font-bold px-3 py-1 rounded-full">
-              {filteredAndSortedOrders.length} Orders
-            </Badge>
-          </CardHeader>
-          <CardContent className={`p-4 ${gridLayoutClasses}`}>
-            {filteredAndSortedOrders.map((order) => (
-              <OrderCard
-                key={order.id || order.deoNo}
-                order={order}
-                setSelectedOrder={setSelectedOrder}
-                statusColors={statusColors}
-                statusIcons={statusIcons}
-              />
-            ))}
-          </CardContent>
-        </Card>
-      )}
-    </>
   );
 };

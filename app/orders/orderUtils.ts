@@ -1,6 +1,6 @@
 // orderUtils.ts - Order Management Utilities
 
-import { Order, DisplayMode } from './types';
+import { Order } from './types';
 import { STATUS_ORDER } from './constants';
 
 export const parseDeoNumber = (deo: string | undefined | null) => {
@@ -14,30 +14,20 @@ export const parseDeoNumber = (deo: string | undefined | null) => {
 
 export const sortOrdersByDeo = (
   orders: Order[],
-  displayMode: DisplayMode,
   ascending: boolean = true
 ): Order[] => {
   return [...orders].sort((a, b) => {
     const aParsed = parseDeoNumber(a.deoNo);
     const bParsed = parseDeoNumber(b.deoNo);
 
-    if (displayMode === 'grid') {
-      // Descending order for grid view
-      if (aParsed.base === bParsed.base) {
-        return bParsed.suffixNum - aParsed.suffixNum;
-      }
-      return bParsed.base.localeCompare(aParsed.base);
-    } else {
-      // Ascending or descending based on parameter
-      if (aParsed.base === bParsed.base) {
-        return ascending
-          ? aParsed.suffixNum - bParsed.suffixNum
-          : bParsed.suffixNum - aParsed.suffixNum;
-      }
+    if (aParsed.base === bParsed.base) {
       return ascending
-        ? aParsed.base.localeCompare(bParsed.base)
-        : bParsed.base.localeCompare(aParsed.base);
+        ? aParsed.suffixNum - bParsed.suffixNum
+        : bParsed.suffixNum - aParsed.suffixNum;
     }
+    return ascending
+      ? aParsed.base.localeCompare(bParsed.base)
+      : bParsed.base.localeCompare(aParsed.base);
   });
 };
 

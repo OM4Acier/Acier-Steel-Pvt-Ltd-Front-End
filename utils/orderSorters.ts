@@ -1,5 +1,5 @@
 import { SortMode, ORDER_SORT_MODE, OrderGroupKey, ORDER_GROUPS } from "@/app/orders/constants";
-import { DisplayMode, Order } from "@/app/orders/types";
+import { EffectivePriorityBuckets, Order } from "@/app/orders/types";
 import { useMemo } from "react";
 
 
@@ -45,50 +45,6 @@ export const byUpdatedAtThenDeo = (a: Order, b: Order): number => {
     return timeCmp !== 0 ? timeCmp : byDeoThenUpdatedAt(a, b);
 };
 
-export interface OrderFilterParams {
-    searchTerm: string;
-    filterStatus: string;
-    filterPaymentStatus: string;
-}
-
-const FILTER_ALL_SENTINEL = new Set(['', 'all_statuses', 'all_payments']);
-
-/** Lower-cases once per call instead of once per field per order */
-const matchesText = (value: string | null | undefined, lowerSearch: string): boolean =>
-    (value ?? '').toLowerCase().includes(lowerSearch);
-
-export const filterOrders = (orders: Order[], params: OrderFilterParams): Order[] => {
-    const { searchTerm, filterStatus, filterPaymentStatus } = params;
-    const lowerSearch = searchTerm.toLowerCase();
-
-    const skipSearch = lowerSearch === '';
-    const skipStatus = FILTER_ALL_SENTINEL.has(filterStatus);
-    const skipPayment = FILTER_ALL_SENTINEL.has(filterPaymentStatus);
-
-    return orders.filter((order) => {
-        if (!skipSearch) {
-            const hit =
-                matchesText(order.deoNo, lowerSearch) ||
-                matchesText(order.client, lowerSearch) ||
-                matchesText(order.contactNo, lowerSearch) ||
-                matchesText(order.organizationContact, lowerSearch) ||
-                matchesText(order.products, lowerSearch) ||
-                matchesText(order.status, lowerSearch) ||
-                matchesText(order.customerPaymentStatus, lowerSearch);
-            if (!hit) return false;
-        }
-
-        if (!skipStatus && order.status !== filterStatus) return false;
-        if (!skipPayment && order.customerPaymentStatus !== filterPaymentStatus) return false;
-
-        return true;
-    });
-};
-
-/**
- * Now decoupled from displayMode — driven purely by the user's sort preference.
- * displayMode (grouped / timeline) is a layout concern, not a sort concern.
- */
 export const getSortComparator = (
     sortMode: SortMode
 ): ((a: Order, b: Order) => number) => {
@@ -101,27 +57,59 @@ export const getSortComparator = (
 
 export type GroupedOrders = Record<OrderGroupKey, Order[]>;
 
-export interface UseGroupedOrdersParams{
+export interface UseGroupedOrdersParams {
     orders: Order[];
-    displayMode: DisplayMode;
-    sortMode: SortMode;           // ← new
+    sortMode: SortMode;
+    effectivePriority?: EffectivePriorityBuckets;
 }
+
+const applyPriorityOrder = (
+    bucketOrders: Order[],
+    priorityDeoNos: string[] | undefined,
+    fallbackComparator: (a: Order, b: Order) => number
+): Order[] => {
+    if (!priorityDeoNos || priorityDeoNos.length === 0) {
+        return [...bucketOrders].sort(fallbackComparator);
+    }
+    const rankMap = new Map<string, number>();
+    priorityDeoNos.forEach((deoNo, idx) => rankMap.set(deoNo, idx));
+
+    const ranked: Order[] = [];
+    const unranked: Order[] = [];
+    for (const order of bucketOrders) {
+        if (rankMap.has(order.deoNo)) {
+            ranked.push(order);
+        } else {
+            unranked.push(order);
+        }
+    }
+    ranked.sort((a, b) => rankMap.get(a.deoNo)! - rankMap.get(b.deoNo)!);
+    unranked.sort(fallbackComparator);
+    return [...ranked, ...unranked];
+};
 
 export const useGroupedOrders = ({
     orders,
-    displayMode,
     sortMode,
+    effectivePriority,
 }: UseGroupedOrdersParams): GroupedOrders => {
     return useMemo(() => {
         const filtered = orders;
-        const comparator = getSortComparator(sortMode);             // ← driven by preference
+        const comparator = getSortComparator(sortMode);
 
         return ORDER_GROUPS.reduce<GroupedOrders>((acc, group) => {
-            acc[group.key] = filtered
-                .filter((o) => group.statuses.includes(o.status as never))
-                .sort(comparator);
+            const bucketOrders = filtered.filter((o) =>
+                group.statuses.includes(o.status as never)
+            );
+            const priorityList =
+                group.key === 'created'
+                    ? effectivePriority?.created
+                    : group.key === 'approved'
+                        ? effectivePriority?.approved
+                        : undefined;
+
+            acc[group.key] = applyPriorityOrder(bucketOrders, priorityList, comparator);
             return acc;
         }, {} as GroupedOrders);
-    }, [orders, sortMode]);
-    //           ↑ displayMode removed — it's layout-only, not a sort dependency
+    }, [orders, sortMode, effectivePriority]);
 };
