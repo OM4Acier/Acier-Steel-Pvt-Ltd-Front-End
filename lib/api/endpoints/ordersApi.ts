@@ -6,6 +6,10 @@ import {
   EditHistoryEntry,
   DeoNumbersByPrefix,
   TriggerCompletedResponse,
+  EffectivePriorityResponse,
+  EditablePlanResponse,
+  SavePlanRequest,
+  SavePlanResponse,
 } from '@/app/orders/types';
 
 /**
@@ -156,6 +160,119 @@ export const ordersApi = {
     const res = await apiClient.post<TriggerCompletedResponse>(
       `/orders/${encodeURIComponent(deoNo)}/trigger-review`,
       { target }
+    );
+    if (!res) throw new Error('Request cancelled');
+    return res;
+  },
+
+  /**
+   * GET /orders/priority
+   * Fetch the effective priority list for a date (defaults to active day).
+   */
+  getEffectivePriority: async (date?: string): Promise<EffectivePriorityResponse> => {
+    const query = date ? `?date=${encodeURIComponent(date)}` : '';
+    const raw = await apiClient.get<any>(`/orders/priority${query}`);
+    if (!raw) throw new Error('Request cancelled');
+    const payload = raw?.data ?? raw;
+    const toDeoList = (arr: any[] | undefined): string[] =>
+      Array.isArray(arr)
+        ? arr.map((item) => (typeof item === 'string' ? item : item?.deoNo)).filter(Boolean)
+        : [];
+
+    const activeDate = payload.activeDay ?? payload.activeDate ?? date ?? '';
+    const planAheadDays = payload.limits?.planAheadDays ?? 7;
+    const maxDate =
+      payload.limits?.maxDate ??
+      (activeDate
+        ? new Date(new Date(`${activeDate}T00:00:00Z`).getTime() + planAheadDays * 86400000)
+            .toISOString()
+            .slice(0, 10)
+        : '');
+
+    return {
+      activeDate,
+      version: typeof payload.version === 'number' ? payload.version : 0,
+      buckets: {
+        created: toDeoList(payload.buckets?.orderCreated ?? payload.buckets?.created),
+        approved: toDeoList(payload.buckets?.approvedForProduction ?? payload.buckets?.approved),
+      },
+      limits: {
+        minDate: payload.limits?.minDate ?? activeDate,
+        maxDate,
+        maxItems: payload.limits?.maxItems ?? 50,
+        lookbackDays: payload.limits?.lookbackDays ?? 14,
+      },
+    };
+  },
+
+  /**
+   * GET /orders/priority/plan
+   * Fetch the editable priority plan draft for a given date.
+   */
+  getEditablePlan: async (date: string): Promise<EditablePlanResponse> => {
+    const raw = await apiClient.get<any>(
+      `/orders/priority/plan?date=${encodeURIComponent(date)}`
+    );
+    if (!raw) throw new Error('Request cancelled');
+    const payload = raw?.data ?? raw;
+
+    const toEntries = (arr: any[] | undefined) =>
+      Array.isArray(arr)
+        ? arr
+            .map((item) =>
+              typeof item === 'string'
+                ? { deoNo: item, isCarriedOver: false }
+                : {
+                    deoNo: item?.deoNo,
+                    isCarriedOver: Boolean(item?.isCarriedOver ?? item?.carriedOver),
+                  }
+            )
+            .filter((e) => Boolean(e.deoNo))
+        : [];
+
+    const entries = Array.isArray(payload.entries)
+      ? toEntries(payload.entries)
+      : [
+          ...toEntries(payload.buckets?.orderCreated),
+          ...toEntries(payload.buckets?.approvedForProduction),
+        ];
+
+    const activeDay = payload.activeDay ?? date;
+    const targetDate = payload.targetDate ?? payload.date ?? date;
+    const planAheadDays = payload.limits?.planAheadDays ?? 7;
+    const maxDate =
+      payload.limits?.maxDate ??
+      new Date(new Date(`${activeDay}T00:00:00Z`).getTime() + planAheadDays * 86400000)
+        .toISOString()
+        .slice(0, 10);
+
+    return {
+      date: targetDate,
+      version: typeof payload.version === 'number' ? payload.version : 0,
+      isReadOnly: Boolean(
+        payload.isReadOnly ?? (targetDate && activeDay && targetDate < activeDay)
+      ),
+      entries,
+      limits: {
+        minDate: payload.limits?.minDate ?? activeDay,
+        maxDate,
+        maxItems: payload.limits?.maxItems ?? 50,
+        lookbackDays: payload.limits?.lookbackDays ?? 14,
+      },
+    };
+  },
+
+  /**
+   * PUT /orders/priority/plan
+   * Save the full ordered list of deoNos for a date with optimistic locking.
+   */
+  savePriorityPlan: async (
+    date: string,
+    payload: SavePlanRequest
+  ): Promise<SavePlanResponse> => {
+    const res = await apiClient.put<SavePlanResponse>(
+      `/orders/priority/plan?date=${encodeURIComponent(date)}`,
+      payload
     );
     if (!res) throw new Error('Request cancelled');
     return res;

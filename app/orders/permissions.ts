@@ -109,10 +109,6 @@ export const canConfigurePdf = (role: UserRole | null): boolean => {
   return isSuperAdmin(role);
 };
 
-export const canAccessUsersPage = (role: UserRole): boolean => {
-  return isSuperAdmin(role);
-};
-
 export const canEditSiteInfo = (user: UserProfile): boolean => {
   // 1. Normalize the user object
   // If 'user' is just a string (UserRole), we can't check email, 

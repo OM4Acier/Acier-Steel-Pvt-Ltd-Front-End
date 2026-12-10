@@ -23,7 +23,7 @@ import {
 } from './types';
 
 const SHEET_KEY = 'Master_List';
-const SEARCH_DEBOUNCE_MS = 500;
+const SEARCH_DEBOUNCE_MS = 800;
 const PAGE_SIZE = 100;
 
 function hasValue(value: unknown): boolean {

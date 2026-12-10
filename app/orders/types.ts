@@ -162,5 +162,56 @@ export interface TriggerCompletedResponse {
   }>;
 }
 
-export type ViewType = 'orders' | 'users';
-export type DisplayMode = 'grouped' | 'grid';
+export type ViewType = 'orders' | 'plan';
+
+export interface PriorityPlanEntry {
+  deoNo: string;
+  isCarriedOver: boolean;
+}
+
+export interface PriorityLimits {
+  minDate: string;
+  maxDate: string;
+  maxItems: number;
+  lookbackDays: number;
+}
+
+export interface EffectivePriorityBuckets {
+  created: string[];
+  approved: string[];
+}
+
+export interface EffectivePriorityResponse {
+  activeDate: string;
+  version: number;
+  buckets: EffectivePriorityBuckets;
+  limits: PriorityLimits;
+}
+
+export interface EditablePlanResponse {
+  date: string;
+  version: number;
+  isReadOnly: boolean;
+  entries: PriorityPlanEntry[];
+  limits: PriorityLimits;
+}
+
+export interface SavePlanRequest {
+  baseVersion: number;
+  deoNos: string[];
+}
+
+export interface SavePlanResponse {
+  date: string;
+  version: number;
+  deoNos: string[];
+}
+
+export interface PlanConflictDetails {
+  currentVersion: number;
+  updatedBy?: {
+    id: string;
+    name: string;
+  };
+  updatedAt?: string;
+}
