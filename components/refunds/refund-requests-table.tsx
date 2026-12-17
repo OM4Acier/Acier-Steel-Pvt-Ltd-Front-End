@@ -1,0 +1,113 @@
+import React from 'react';
+import { Table, TableHeader, TableRow, TableCell, TableBody } from '@/components/ui/table';
+import { RefundStatusBadge } from './refund-status-badge';
+import { Leaf, Recycle, User, Calendar, MoreHorizontal } from 'lucide-react';
+import type { RefundRequest, RefundPermissions } from '@/types/refunds.types';
+
+export interface RefundRequestsTableProps {
+  refunds: RefundRequest[];
+  permissions: RefundPermissions;
+  onTransition?: (refund: RefundRequest) => void;
+}
+
+export const RefundRequestsTable: React.FC<RefundRequestsTableProps> = ({
+  refunds,
+  permissions,
+  onTransition,
+}) => {
+  if (refunds.length === 0) {
+    return (
+      <div className="glass rounded-2xl p-12 text-center border border-border/30">
+        <div className="inline-flex items-center justify-center w-16 h-16 rounded-full bg-emerald-100 dark:bg-emerald-900/30 mb-4">
+          <Leaf className="w-8 h-8 text-emerald-600 dark:text-emerald-400" />
+        </div>
+        <h3 className="text-lg font-medium text-foreground mb-1">No refund requests found</h3>
+        <p className="text-sm text-muted-foreground mb-4">All caught up! Your refund queue is clean.</p>
+        <p className="text-xs text-emerald-600 dark:text-emerald-400 flex items-center justify-center gap-1.5">
+          <Recycle className="w-3.5 h-3.5" />
+          <span>Paperless workflow — zero waste</span>
+        </p>
+      </div>
+    );
+  }
+
+  const formatDate = (date: Date | string) => {
+    const d = new Date(date);
+    return d.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+  };
+
+  const formatAmount = (paise: number) => {
+    if (paise <= 0) return '—';
+    return `₹${(paise / 100).toLocaleString('en-IN')}`;
+  };
+
+  return (
+    <div className="overflow-x-auto">
+      <Table className="w-full shadow-sm rounded-md border-border/40">
+        <TableHeader className="bg-muted/50">
+          <TableRow className="border-b border-border/30">
+            <TableCell className="text-left font-medium text-xs uppercase tracking-wider text-muted-foreground">Customer</TableCell>
+            <TableCell className="text-left font-medium text-xs uppercase tracking-wider text-muted-foreground">Reason</TableCell>
+            <TableCell className="text-right font-medium text-xs uppercase tracking-wider text-muted-foreground">Amount</TableCell>
+            <TableCell className="text-center font-medium text-xs uppercase tracking-wider text-muted-foreground">Status</TableCell>
+            <TableCell className="text-left font-medium text-xs uppercase tracking-wider text-muted-foreground">Created</TableCell>
+            <TableCell className="text-right font-medium text-xs uppercase tracking-wider text-muted-foreground">Actions</TableCell>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {refunds.map((refund) => (
+            <TableRow
+              key={refund.id}
+              className="hover:bg-emerald-50/30 dark:hover:bg-emerald-900/10 transition-colors border-b border-border/20 last:border-0"
+            >
+              <TableCell className="whitespace-normal">
+                <div className="flex items-center gap-2">
+                  <User className="w-3.5 h-3.5 text-muted-foreground/50 flex-shrink-0" />
+                  <span className="font-medium">{refund.customerName}</span>
+                </div>
+              </TableCell>
+              <TableCell className="whitespace-normal max-w-[320px]">
+                <p className="text-sm leading-relaxed break-words">{refund.reason}</p>
+              </TableCell>
+              <TableCell className="text-right whitespace-nowrap font-medium tabular-nums">
+                {formatAmount(refund.amountPaise)}
+              </TableCell>
+              <TableCell>
+                <RefundStatusBadge status={refund.status} size="sm" />
+              </TableCell>
+              <TableCell className="whitespace-nowrap text-sm text-muted-foreground">
+                <div className="flex items-center gap-1.5">
+                  <Calendar className="w-3.5 h-3.5 flex-shrink-0" />
+                  <span>{formatDate(refund.createdAt)}</span>
+                </div>
+              </TableCell>
+              <TableCell className="text-right whitespace-nowrap">
+                <div className="flex items-center justify-end gap-2">
+                  {permissions.canEdit && (
+                    <button
+                      onClick={() => onTransition?.(refund)}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium text-emerald-700 dark:text-emerald-400 hover:bg-emerald-100 dark:hover:bg-emerald-900/30 rounded-lg transition-colors"
+                      aria-label={`Transition refund: ${refund.id}`}
+                    >
+                      <Leaf className="w-3.5 h-3.5" />
+                      Transition
+                    </button>
+                  )}
+                  {permissions.canEdit && (
+                    <button
+                      className="inline-flex items-center justify-center p-2 text-muted-foreground hover:text-emerald-600 dark:hover:text-emerald-400 hover:bg-emerald-100 dark:hover:bg-emerald-900/30 rounded-lg transition-colors"
+                      aria-label={`View details: ${refund.id}`}
+                      title="View details"
+                    >
+                      <MoreHorizontal className="w-4 h-4" />
+                    </button>
+                  )}
+                </div>
+              </TableCell>
+            </TableRow>
+          ))}
+        </TableBody>
+      </Table>
+    </div>
+  );
+};
