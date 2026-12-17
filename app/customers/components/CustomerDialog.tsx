@@ -100,18 +100,17 @@ export const CustomerDialog: React.FC<CustomerDialogProps> = ({
         <DialogHeader className="px-10 py-6 border-b border-[#f0f0f0] bg-white dark:bg-gray-900 relative flex-shrink-0">
           <div className="flex items-center gap-4">
             <div className="w-12 h-12 rounded-2xl bg-[#f5f5f7] flex items-center justify-center">
-              <Building2 className="w-6 h-6 text-[#0066cc]" />
+              <Building2 className="w-6 h-6 text-[#0066cc] dark:text-[#0066cc] opacity-90" />
             </div>
             <div className="space-y-0.5">
-              <DialogTitle className="text-[28px] font-semibold tracking-tight text-[#1d1d1f] font-display">
-                {meta.title(customer?.name)}
-              </DialogTitle>
-              <DialogDescription className="text-[14px] font-medium text-[#7a7a7a] font-text">
+              <DialogTitle className="text-[28px] font-semibold tracking-tight text-[#1d1d1f] dark:text-white font-display">
+                              {meta.title(customer?.name)}
+                            </DialogTitle>
+                            <DialogDescription className="text-[14px] font-medium text-[#7a7a7a] dark:text-gray-400 font-text">
                 {meta.description(customer?.name)}
               </DialogDescription>
             </div>
           </div>
-        
         </DialogHeader>
 
         {/* Scrollable body — FIX #13: onClose no longer duplicated inside onSuccess */}
@@ -137,7 +136,7 @@ export const CustomerDialog: React.FC<CustomerDialogProps> = ({
               variant="outline"
               disabled={true}
               onClick={() => onDelete(customer)}
-              className="h-11 px-6 rounded-2xl border-red-200 text-red-600 hover:bg-red-50 hover:border-red-300 font-semibold transition-all flex items-center gap-2"
+              className="h-11 px-6 rounded-2xl border-red-200 text-red-600 hover:bg-red-50 hover:border-red-300 font-semibold transition-all flex items-center gap-2 dark:text-red-400 dark:hover:bg-red-900/10"
             >
               <Trash2 className="w-4 h-4" />
               Delete
@@ -145,7 +144,7 @@ export const CustomerDialog: React.FC<CustomerDialogProps> = ({
             <Button
               type="button"
               onClick={onEdit}
-              className="h-11 px-6 rounded-2xl bg-[#0066cc] hover:bg-[#0071e3] text-white font-semibold transition-all flex items-center gap-2"
+              className="h-11 px-6 rounded-2xl bg-[#0066cc] hover:bg-[#0071e3] text-white dark:bg-[#0066cc] dark:hover:bg-[#0071e3] dark:text-white font-semibold transition-all flex items-center gap-2"
             >
               <Edit2 className="w-4 h-4" />
               Edit Profile
