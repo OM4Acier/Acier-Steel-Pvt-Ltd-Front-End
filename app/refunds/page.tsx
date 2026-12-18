@@ -3,7 +3,7 @@
 import { Suspense, useState, useEffect, useMemo } from 'react';
 import { refundsApi } from '@/lib/api/endpoints/refunds';
 import { useSession } from '@/hooks/useSession';
-import { canDo } from '@/lib/auth/access';
+import { useCanDo } from '@/hooks/useCanDo';
 import type {
   RefundAction,
   RefundPermissions,
@@ -17,22 +17,29 @@ import {
 import { Loader2, Shield, AlertCircle, Leaf, Recycle, TrendingUp, Sparkles } from 'lucide-react';
 
 export default function RefundsPage() {
-  const { user } = useSession();
+  useSession();
   const [refunds, setRefunds] = useState<RefundRequest[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [showTransition, setShowTransition] = useState(false);
   const [selectedRefund, setSelectedRefund] = useState<RefundRequest | null>(null);
 
+  // Use the shared authorization hook that combines role + individual grants
+  const canCreate = useCanDo('refunds:create');
+  const canEdit = useCanDo('refunds:edit');
+  const canValidate = useCanDo('refunds:validate');
+  const canApprove = useCanDo('refunds:approve');
+  const canComplete = useCanDo('refunds:complete');
+
   const permissions = useMemo<RefundPermissions>(
     () => ({
-      canCreate: canDo(user, 'refunds:create'),
-      canEdit: canDo(user, 'refunds:edit'),
-      canValidate: canDo(user, 'refunds:validate'),
-      canApprove: canDo(user, 'refunds:approve'),
-      canComplete: canDo(user, 'refunds:complete'),
+      canCreate,
+      canEdit,
+      canValidate,
+      canApprove,
+      canComplete,
     }),
-    [user],
+    [canCreate, canEdit, canValidate, canApprove, canComplete],
   );
 
   useEffect(() => {
