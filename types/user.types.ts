@@ -1,20 +1,12 @@
 // types/user.types.ts
+import type { UserRole } from '@/lib/config/permissions';
 
 /**
  * Single source of truth for User roles and profiles.
  * Synced with MongoDB schema and Clerk publicMetadata.
+ * UserRole is imported from lib/config/permissions (master role catalogue).
  */
 
-export type UserRole = 
-  | 'super-admin' 
-  | 'admin' 
-  | 'sales' 
-  | 'accountant' 
-  | 'operations' 
-  | 'purchase-entry'
-  | 'manager'
-  | 'viewer'
-  | 'editor';
 
 export interface IUser {
   clerkId:      string;       // Clerk user ID — primary link. Unique + indexed.
@@ -38,13 +30,15 @@ export interface IUser {
  * Payload for creating a user via POST /api/admin/users
  */
 export interface CreateUserPayload {
-  email:         string;   // required
-  password:      string;   // required — temporary
-  name:          string;   // required — split into firstName/lastName for Clerk
-  role:          UserRole; // required
-  department?:   string;
-  contactNo?:    string;
-  organization?: string;
+ email:         string;   // required
+ password:      string;   // required — temporary
+ name:          string;   // required — split into firstName/lastName for Clerk
+ role:          UserRole; // required
+ department?:   string;
+ contactNo?:    string;
+ organization?: string;
+ /** Per-user permission GRANTS (extras only, on top of role defaults) */
+ permissions?:  string[];
 }
 
 /**
@@ -74,3 +68,6 @@ export interface UpdateUserFieldsPayload {
 export interface UpdateUserPermissionsPayload {
   permissions: string[];
 }
+
+/** Export type re-exports for import chain compatibility. */
+export type { UserRole } from '@/lib/config/permissions';

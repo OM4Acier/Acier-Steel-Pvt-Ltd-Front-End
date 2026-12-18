@@ -22,6 +22,7 @@ import {
 import { Loader2, UserPlus } from 'lucide-react';
 import { usersApi } from '@/lib/api/endpoints/users';
 import { UserRole, CreateUserPayload } from '@/types/user.types';
+import { GrantsSection } from './GrantsSection';
 import { toast } from 'sonner';
 
 interface CreateUserDialogProps {
@@ -51,8 +52,10 @@ export function CreateUserDialog({ isOpen, onClose, onSuccess }: CreateUserDialo
     department: '',
     contactNo: '',
     organization: '',
+    permissions: [],
   });
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [grants, setGrants] = useState<string[]>([]);
 
   const handleChange = (field: keyof CreateUserPayload, value: string) => {
     setFormData(prev => ({ ...prev, [field]: value }));
@@ -80,7 +83,9 @@ export function CreateUserDialog({ isOpen, onClose, onSuccess }: CreateUserDialo
         department: '',
         contactNo: '',
         organization: '',
+        permissions: [],
       });
+      setGrants([]);
     } catch (error: any) {
       console.error('Failed to create user:', error);
       toast.error(error.message || 'Failed to create user');
@@ -195,6 +200,13 @@ export function CreateUserDialog({ isOpen, onClose, onSuccess }: CreateUserDialo
               />
             </div>
           </div>
+
+          <GrantsSection
+            role={formData.role}
+            grants={grants}
+            disabled={false}
+            onChange={setGrants}
+          />
 
           <DialogFooter className="pt-4 border-t border-gray-100 dark:border-gray-700 mt-2">
             <Button

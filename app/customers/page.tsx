@@ -158,7 +158,7 @@ export default function CustomersPage() {
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
           <h1 className="text-3xl font-black tracking-tight text-gray-900 dark:text-white flex items-center gap-3">
-            <Building2 className="w-8 h-8 text-blue-600" />
+            <Building2 className="w-8 h-8 text-blue-600 dark:text-blue-400" />
             Commercial Directory
           </h1>
           <p className="text-gray-500 dark:text-gray-400 text-sm font-bold uppercase tracking-[0.2em] mt-1">
@@ -167,7 +167,7 @@ export default function CustomersPage() {
         </div>
         <Button
           onClick={handleOpenCreate}
-          className="h-12 px-6 rounded-2xl bg-blue-600 hover:bg-blue-700 text-white font-black text-xs tracking-[0.2em] shadow-xl shadow-blue-600/20 transition-all active:scale-95 flex items-center gap-2"
+          className="h-12 px-6 rounded-2xl bg-blue-600 hover:bg-blue-700 text-white dark:bg-blue-700 dark:text-white font-black text-xs tracking-[0.2em] shadow-xl shadow-blue-600/20 transition-all active:scale-95 flex items-center gap-2"
         >
           <UserPlus className="w-4 h-4" />
           NEW REGISTRATION
@@ -184,10 +184,10 @@ export default function CustomersPage() {
           </CardHeader>
           <CardContent className="px-6 pb-6">
             <div className="flex items-baseline gap-2">
-              <div className="text-4xl font-black text-blue-600 tracking-tighter">{customers.length}</div>
+              <div className="text-4xl font-black text-blue-600 dark:text-blue-400 tracking-tighter">{customers.length}</div>
               <div className="text-[10px] font-bold text-gray-400 uppercase tracking-widest">Active Entities</div>
             </div>
-            <div className="mt-4 h-1 w-12 bg-blue-600 rounded-full group-hover:w-full transition-all duration-500" />
+            <div className="mt-4 h-1 w-12 bg-blue-600 dark:bg-blue-400 rounded-full group-hover:w-full transition-all duration-500" />
           </CardContent>
         </Card>
 
@@ -234,7 +234,7 @@ export default function CustomersPage() {
               {isLoading ? (
                 <TableRow>
                   <TableCell colSpan={3} className="h-60 text-center">
-                    <Loader2 className="w-8 h-8 animate-spin text-blue-600 mx-auto" />
+                    <Loader2 className="w-8 h-8 animate-spin text-blue-600 dark:text-blue-400 mx-auto" />
                     <p className="text-xs font-bold text-gray-400 uppercase tracking-widest mt-4">
                       Syncing directory...
                     </p>
@@ -304,7 +304,7 @@ export default function CustomersPage() {
                           </div>
                         ))}
                         {customer.phones && customer.phones.length > 2 && (
-                          <div className="text-[9px] font-black text-blue-600 uppercase tracking-widest ml-4 mt-2">
+                          <div className="text-[9px] font-black text-blue-600 dark:text-blue-400 uppercase tracking-widest ml-4 mt-2">
                             + {customer.phones.length - 2} Additional Channels
                           </div>
                         )}

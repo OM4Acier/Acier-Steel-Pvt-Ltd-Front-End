@@ -26,11 +26,18 @@
  * zero defaults — offering to grant permissions they already hold in full.
  * canRole is the same resolver the guard and RoleGate use, so what this dialog
  * shows always matches what the app will actually enforce.
+ *
+ * The permission catalogue (resources → permissions) now comes from
+ * GET /api/permissions/available, falling back to the local ALL_PERMISSIONS
+ * when the endpoint is unavailable, so this UI never breaks if the backend
+ * hasn't shipped the route yet.
  */
 
-import { useMemo } from 'react';
-import { ALL_PERMISSIONS, canRole, type NewPermission } from '@/lib/config/permissions';
+import { useEffect, useMemo, useState } from 'react';
+import { ALL_PERMISSIONS, canRole, type NewPermission, type Resource } from '@/lib/config/permissions';
+import { permissionsApi } from '@/lib/api/endpoints/permissions';
 import type { UserRole } from '@/types/user.types';
+import type { AvailablePermissionResource } from '@/types/permissions';
 
 interface GrantsSectionProps {
   /** Role of the user being edited. Decides which boxes are locked. */
@@ -42,24 +49,46 @@ interface GrantsSectionProps {
   onChange: (next: string[]) => void;
 }
 
-/** Flat permission list → grouped by resource, preserving catalogue order. */
-function groupByResource(perms: readonly NewPermission[]): [string, NewPermission[]][] {
-  const out = new Map<string, NewPermission[]>();
+/** Local catalogue → {resource, actions, permissions} grouped by resource. */
+function catalogueToResources(perms: readonly NewPermission[]): AvailablePermissionResource[] {
+  const byResource = new Map<string, NewPermission[]>();
   for (const p of perms) {
     const [resource] = p.split(':');
-    const bucket = out.get(resource);
+    const bucket = byResource.get(resource);
     if (bucket) bucket.push(p);
-    else out.set(resource, [p]);
+    else byResource.set(resource, [p]);
   }
-  return [...out.entries()];
+  return [...byResource.entries()].map(([resource, perms]) => ({
+    resource: resource as Resource,
+    actions: perms.map((p) => p.slice(resource.length + 1)),
+    permissions: [...perms],
+  }));
 }
 
 export function GrantsSection({ role, grants, disabled, onChange }: GrantsSectionProps) {
-  const byResource = useMemo(() => groupByResource(ALL_PERMISSIONS), []);
+  const [resources, setResources] = useState<AvailablePermissionResource[] | null>(null);
+  const [isLoading, setIsLoading] = useState(true);
+
+  useEffect(() => {
+    let cancelled = false;
+    permissionsApi.getAvailablePermissions()
+      .then((res) => {
+        if (cancelled) return;
+        setResources(res.resources ?? null);
+        setIsLoading(false);
+      })
+      .catch(() => {
+        // Backend route not yet shipped (or request failed): fall back to the
+        // local catalogue so the grants UI keeps working.
+        setResources(catalogueToResources(ALL_PERMISSIONS));
+        setIsLoading(false);
+      });
+    return () => { cancelled = true; };
+  }, []);
+
+  const byResource = useMemo(() => resources ?? catalogueToResources(ALL_PERMISSIONS), [resources]);
 
   // Role defaults — what the target already has without any grant.
-  // Unknown/dead roles (admin, manager, viewer, editor) have no defaults here,
-  // which is correct: they grant nothing today.
   const roleDefaults = useMemo(
     () => new Set(ALL_PERMISSIONS.filter((p) => canRole(role, p))),
     [role],
@@ -71,6 +100,21 @@ export function GrantsSection({ role, grants, disabled, onChange }: GrantsSectio
       checked ? [...grants, perm] : grants.filter((g) => g !== perm),
     );
   };
+
+  if (isLoading) {
+    return (
+      <div className="col-span-2 space-y-3 pt-2 border-t border-gray-100 dark:border-gray-700">
+        <div>
+          <h3 className="text-sm font-semibold text-gray-900 dark:text-gray-100">
+            Extra Permissions
+          </h3>
+          <p className="text-xs text-gray-500 dark:text-gray-400">
+            Loading available permissions...
+          </p>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="col-span-2 space-y-3 pt-2 border-t border-gray-100 dark:border-gray-700">
@@ -86,7 +130,7 @@ export function GrantsSection({ role, grants, disabled, onChange }: GrantsSectio
       </div>
 
       <div className="max-h-[260px] overflow-y-auto pr-2 space-y-3 dialog-custom-scrollbar">
-        {byResource.map(([resource, perms]) => (
+        {byResource.map(({ resource, permissions: perms }) => (
           <fieldset key={resource} className="space-y-1">
             <legend className="text-[10px] font-semibold uppercase tracking-wider text-gray-400 dark:text-gray-500">
               {resource}
@@ -95,12 +139,11 @@ export function GrantsSection({ role, grants, disabled, onChange }: GrantsSectio
               const fromRole = roleDefaults.has(perm);
               const extra = grants.includes(perm);
               const locked = fromRole || disabled;
+              const action = perm.slice(resource.length + 1);
               return (
                 <label
                   key={perm}
-                  className={`flex items-center gap-2 text-xs ${
-                    disabled ? 'opacity-50' : ''
-                  }`}
+                  className={`flex items-center gap-2 text-xs ${disabled ? 'opacity-50' : ''}`}
                 >
                   <input
                     type="checkbox"
@@ -110,7 +153,7 @@ export function GrantsSection({ role, grants, disabled, onChange }: GrantsSectio
                     className="rounded border-gray-300 disabled:cursor-not-allowed"
                   />
                   <span className={fromRole ? 'text-gray-400 dark:text-gray-500' : ''}>
-                    {perm.split(':')[1]}
+                    {action}
                   </span>
                   {fromRole && (
                     <span className="text-[10px] text-gray-400 dark:text-gray-500">(role)</span>

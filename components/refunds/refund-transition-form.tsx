@@ -16,11 +16,13 @@ import { z } from 'zod';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { cn } from '@/lib/utils';
 import { TrendingUp, XCircle, Leaf, Sparkles, ArrowRight, AlertCircle } from 'lucide-react';
-import type { RefundRequest, RefundAction } from '@/types/refunds.types';
+import type { RefundRequest, RefundAction, RefundPermissions } from '@/types/refunds.types';
+import { getAllowedTransitionRules } from '@/lib/refunds/state-machine';
 
 export interface RefundTransitionFormProps {
   refund: RefundRequest;
-  onSubmit: (action: RefundAction, reason?: string) => void;
+  permissions: RefundPermissions;
+  onSubmit: (action: RefundAction, reason?: string) => Promise<void> | void;
   onClose: () => void;
 }
 
@@ -32,35 +34,97 @@ const transitionSchema = z.object({
 
 type TransitionFormValues = z.infer<typeof transitionSchema>;
 
-const actionConfig: Record<RefundAction, { label: string; description: string; icon: React.ComponentType<{ className?: string }>; color: string }> = {
-  validate: { label: 'Validate', description: 'Move to Validated — initial review passed', icon: Leaf, color: 'emerald' },
-  return: { label: 'Return', description: 'Move to Returned — needs more information', icon: ArrowRight, color: 'amber' },
-  reject: { label: 'Reject', description: 'Move to Rejected — not eligible', icon: XCircle, color: 'red' },
-  approve: { label: 'Approve', description: 'Move to Approved — ready for processing', icon: Sparkles, color: 'green' },
-  complete: { label: 'Complete', description: 'Move to Refunded — money returned to customer', icon: TrendingUp, color: 'teal' },
-  resubmit: { label: 'Resubmit', description: 'Move from Returned to Submitted — re-review', icon: Leaf, color: 'blue' },
+const actionConfig: Record<
+  RefundAction,
+  {
+    label: string;
+    description: string;
+    icon: React.ComponentType<{ className?: string }>;
+    selectedCard: string;
+    selectedIcon: string;
+    idleIcon: string;
+  }
+> = {
+  validate: {
+    label: 'Validate',
+    description: 'Move to Validated — initial review passed',
+    icon: Leaf,
+    selectedCard: 'border-emerald-500 bg-emerald-50 dark:bg-emerald-900/20 shadow-lg shadow-emerald-500/10',
+    selectedIcon: 'bg-emerald-500 text-white',
+    idleIcon: 'bg-emerald-100 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-400',
+  },
+  return: {
+    label: 'Return',
+    description: 'Move to Returned — needs more information',
+    icon: ArrowRight,
+    selectedCard: 'border-amber-500 bg-amber-50 dark:bg-amber-900/20 shadow-lg shadow-amber-500/10',
+    selectedIcon: 'bg-amber-500 text-white',
+    idleIcon: 'bg-amber-100 dark:bg-amber-900/30 text-amber-700 dark:text-amber-400',
+  },
+  reject: {
+    label: 'Reject',
+    description: 'Move to Rejected — not eligible',
+    icon: XCircle,
+    selectedCard: 'border-red-500 bg-red-50 dark:bg-red-900/20 shadow-lg shadow-red-500/10',
+    selectedIcon: 'bg-red-500 text-white',
+    idleIcon: 'bg-red-100 dark:bg-red-900/30 text-red-700 dark:text-red-400',
+  },
+  approve: {
+    label: 'Approve',
+    description: 'Move to Approved — ready for processing',
+    icon: Sparkles,
+    selectedCard: 'border-green-500 bg-green-50 dark:bg-green-900/20 shadow-lg shadow-green-500/10',
+    selectedIcon: 'bg-green-500 text-white',
+    idleIcon: 'bg-green-100 dark:bg-green-900/30 text-green-700 dark:text-green-400',
+  },
+  complete: {
+    label: 'Complete',
+    description: 'Move to Refunded — money returned to customer',
+    icon: TrendingUp,
+    selectedCard: 'border-teal-500 bg-teal-50 dark:bg-teal-900/20 shadow-lg shadow-teal-500/10',
+    selectedIcon: 'bg-teal-500 text-white',
+    idleIcon: 'bg-teal-100 dark:bg-teal-900/30 text-teal-700 dark:text-teal-400',
+  },
+  resubmit: {
+    label: 'Resubmit',
+    description: 'Move from Returned to Submitted — re-review',
+    icon: Leaf,
+    selectedCard: 'border-blue-500 bg-blue-50 dark:bg-blue-900/20 shadow-lg shadow-blue-500/10',
+    selectedIcon: 'bg-blue-500 text-white',
+    idleIcon: 'bg-blue-100 dark:bg-blue-900/30 text-blue-700 dark:text-blue-400',
+  },
 };
 
 export const RefundTransitionForm: React.FC<RefundTransitionFormProps> = ({
   refund,
+  permissions,
   onSubmit,
   onClose,
 }) => {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const { register, handleSubmit, reset, watch, formState: { errors } } = useForm<TransitionFormValues>({
+  const allowedRules = getAllowedTransitionRules(refund.status, permissions);
+  const defaultAction = allowedRules[0]?.action ?? 'validate';
+
+  const { register, handleSubmit, reset, watch, setValue, formState: { errors } } = useForm<TransitionFormValues>({
     resolver: zodResolver(transitionSchema),
     defaultValues: {
-      action: 'validate',
+      action: defaultAction,
       reason: '',
       version: refund.version,
     },
   });
 
   const selectedAction = watch('action');
+  const selectedRule = allowedRules.find((r) => r.action === selectedAction);
 
   const onSubmitForm = handleSubmit(async (data) => {
+    if (selectedRule?.requiresReason && !data.reason?.trim()) {
+      setError('A reason is required for this action.');
+      return;
+    }
+
     setIsSubmitting(true);
     setError(null);
 
@@ -94,7 +158,7 @@ export const RefundTransitionForm: React.FC<RefundTransitionFormProps> = ({
             <div className="p-2 rounded-xl bg-gradient-to-br from-emerald-500 to-teal-600">
               <Leaf className="w-5 h-5 text-white" />
             </div>
-            <DialogTitle className="text-xl font-bold">Transition Refund: {refund.id}</DialogTitle>
+            <DialogTitle className="text-xl font-bold">Transition Refund: {refund.customerName}</DialogTitle>
           </div>
           <DialogDescription className="text-muted-foreground">
             Select a workflow action and provide a reason if required
@@ -106,26 +170,27 @@ export const RefundTransitionForm: React.FC<RefundTransitionFormProps> = ({
           <div>
             <label className="block text-sm font-medium text-foreground mb-3">Action</label>
             <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label="Select transition action">
-              {Object.entries(actionConfig).map(([value, cfg]) => (
+              {allowedRules.map((rule) => {
+                const cfg = actionConfig[rule.action];
+                const value = rule.action;
+                return (
                 <button
                   key={value}
                   type="button"
                   role="radio"
                   aria-checked={selectedAction === value}
-                  onClick={() => register('action').onChange({ target: { value } as any })}
+                  onClick={() => setValue('action', value as RefundAction, { shouldValidate: true })}
                   className={cn(
                     'relative p-3 rounded-xl border-2 transition-all text-left',
                     selectedAction === value
-                      ? `border-${cfg.color}-500 bg-${cfg.color}-50 dark:bg-${cfg.color}-900/20 shadow-lg shadow-${cfg.color}-500/10`
+                      ? cfg.selectedCard
                       : 'border-border/30 hover:border-emerald-300 dark:hover:border-emerald-700 hover:bg-emerald-50 dark:hover:bg-emerald-900/10'
                   )}
                 >
                   <div className="flex items-center gap-2">
                     <div className={cn(
                       'p-2 rounded-lg flex-shrink-0',
-                      selectedAction === value
-                        ? `bg-${cfg.color}-500 text-white`
-                        : `bg-${cfg.color}-100 dark:bg-${cfg.color}-900/30 text-${cfg.color}-700 dark:text-${cfg.color}-400`
+                      selectedAction === value ? cfg.selectedIcon : cfg.idleIcon
                     )}>
                       <cfg.icon className="w-4 h-4" />
                     </div>
@@ -140,7 +205,8 @@ export const RefundTransitionForm: React.FC<RefundTransitionFormProps> = ({
                     </div>
                   )}
                 </button>
-              ))}
+                );
+              })}
             </div>
             {errors.action && (
               <p className="mt-2 text-sm text-red-600 dark:text-red-400 flex items-center gap-1">

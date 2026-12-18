@@ -1,5 +1,7 @@
 import { apiClient } from '@/lib/api/client';
 import type {
+  CreateRefundInput,
+  EditRefundInput,
   PaginatedResult,
   QueueCounts,
   RefundAction,
@@ -14,9 +16,21 @@ export const refundsApi = {
     }>('/refunds/queues'),
 
   transition: (id: string, action: RefundAction, version: number, reason?: string) =>
-    apiClient.post<{ request: RefundRequest }>(`/refunds/${id}/transition`, {
-      action,
-      version,
-      reason,
-    }),
+    apiClient.post<{ success: boolean; data: { request: RefundRequest } }>(
+      `/refunds/${id}/transition`,
+      {
+        action,
+        version,
+        reason,
+      },
+    ),
+
+  create: (payload: CreateRefundInput) =>
+    apiClient.post<{ success: boolean; data: { request: RefundRequest } }>('/refunds', payload),
+
+  update: (id: string, payload: EditRefundInput & { version: number }) =>
+    apiClient.patch<{ success: boolean; data: { request: RefundRequest } }>(
+      `/refunds/${id}`,
+      payload,
+    ),
 };

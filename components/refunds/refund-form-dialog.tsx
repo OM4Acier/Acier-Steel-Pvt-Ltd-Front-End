@@ -1,0 +1,174 @@
+import React, { useState } from 'react';
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogDescription,
+  DialogFooter,
+} from '@/components/ui/dialog';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Textarea } from '@/components/ui/textarea';
+import { useForm } from 'react-hook-form';
+import { z } from 'zod';
+import { zodResolver } from '@hookform/resolvers/zod';
+import { Leaf, Sparkles, AlertCircle } from 'lucide-react';
+import type { CreateRefundInput, RefundRequest } from '@/types/refunds.types';
+
+export interface RefundFormDialogProps {
+  refund?: RefundRequest | null;
+  onSubmit: (values: CreateRefundInput) => Promise<void>;
+  onClose: () => void;
+}
+
+const refundFormSchema = z.object({
+  customerName: z.string().trim().min(1, 'Customer name is required'),
+  amountRupees: z.number({ message: 'Amount is required' }).positive('Amount must be greater than 0'),
+  bankDetails: z.string().trim().min(1, 'Bank details are required'),
+  reason: z.string().trim().optional(),
+});
+
+type RefundFormValues = z.infer<typeof refundFormSchema>;
+
+export const RefundFormDialog: React.FC<RefundFormDialogProps> = ({
+  refund,
+  onSubmit,
+  onClose,
+}) => {
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const isEditing = Boolean(refund);
+
+  const {
+    register,
+    handleSubmit,
+    formState: { errors },
+  } = useForm<RefundFormValues>({
+    resolver: zodResolver(refundFormSchema),
+    defaultValues: {
+      customerName: refund?.customerName ?? '',
+      amountRupees: refund ? refund.amountPaise / 100 : undefined,
+      bankDetails: refund?.bankDetails ?? '',
+      reason: refund?.reason ?? '',
+    },
+  });
+
+  const handleFormSubmit = handleSubmit(async (data) => {
+    setIsSubmitting(true);
+    setError(null);
+
+    try {
+      await onSubmit({
+        customerName: data.customerName,
+        amountPaise: Math.round(data.amountRupees * 100),
+        bankDetails: data.bankDetails,
+        reason: data.reason || '',
+      });
+      onClose();
+    } catch (err) {
+      setError(isEditing ? 'Failed to update refund request.' : 'Failed to create refund request.');
+      console.error('Refund form error:', err);
+    } finally {
+      setIsSubmitting(false);
+    }
+  });
+
+  return (
+    <Dialog open={true} onOpenChange={onClose}>
+      <DialogContent className="sm:max-w-lg glass-strong border border-border/30">
+        <DialogHeader>
+          <div className="flex items-center gap-2 mb-2">
+            <div className="p-2 rounded-xl bg-gradient-to-br from-emerald-500 to-teal-600">
+              {isEditing ? <Leaf className="w-5 h-5 text-white" /> : <Sparkles className="w-5 h-5 text-white" />}
+            </div>
+            <DialogTitle className="text-xl font-bold">
+              {isEditing ? `Edit Refund: ${refund?.customerName}` : 'New Refund Request'}
+            </DialogTitle>
+          </div>
+          <DialogDescription className="text-muted-foreground">
+            {isEditing
+              ? 'Update the customer details, amount, or reason for this refund.'
+              : 'Enter the customer details, refund amount, and reason.'}
+          </DialogDescription>
+        </DialogHeader>
+
+        <form onSubmit={handleFormSubmit} className="space-y-4 pt-2">
+          <div>
+            <label className="block text-sm font-medium text-foreground mb-1.5">Customer Name</label>
+            <Input
+              {...register('customerName')}
+              placeholder="e.g. Aarav Sharma"
+              disabled={isSubmitting}
+            />
+            {errors.customerName && (
+              <p className="mt-1 text-xs text-red-600 dark:text-red-400">{errors.customerName.message}</p>
+            )}
+          </div>
+
+          <div>
+            <label className="block text-sm font-medium text-foreground mb-1.5">Amount (₹)</label>
+            <Input
+              type="number"
+              step="0.01"
+              min="0.01"
+              {...register('amountRupees', { valueAsNumber: true })}
+              placeholder="e.g. 499.00"
+              disabled={isSubmitting}
+            />
+            {errors.amountRupees && (
+              <p className="mt-1 text-xs text-red-600 dark:text-red-400">{errors.amountRupees.message}</p>
+            )}
+          </div>
+
+          <div>
+            <label className="block text-sm font-medium text-foreground mb-1.5">
+              Bank Details &amp; Refund Information
+            </label>
+            <Textarea
+              {...register('bankDetails')}
+              placeholder="Enter bank details, transaction date, or any information to share with the approver team…"
+              rows={4}
+              disabled={isSubmitting}
+            />
+            {errors.bankDetails && (
+              <p className="mt-1 text-xs text-red-600 dark:text-red-400">{errors.bankDetails.message}</p>
+            )}
+          </div>
+
+          <div>
+            <label className="block text-sm font-medium text-foreground mb-1.5">Refund Reason (Optional)</label>
+            <Input
+              {...register('reason')}
+              placeholder="e.g. Duplicate payment, order cancelled"
+              disabled={isSubmitting}
+            />
+            {errors.reason && (
+              <p className="mt-1 text-xs text-red-600 dark:text-red-400">{errors.reason.message}</p>
+            )}
+          </div>
+
+          {error && (
+            <div className="p-3 rounded-lg bg-red-50 dark:bg-red-950/30 border border-red-200 dark:border-red-800/40 text-sm text-red-700 dark:text-red-400 flex items-center gap-2">
+              <AlertCircle className="w-4 h-4 flex-shrink-0" />
+              <span>{error}</span>
+            </div>
+          )}
+
+          <DialogFooter className="pt-2">
+            <Button type="button" variant="outline" onClick={onClose} disabled={isSubmitting}>
+              Cancel
+            </Button>
+            <Button
+              type="submit"
+              disabled={isSubmitting}
+              className="bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white"
+            >
+              {isSubmitting ? 'Saving…' : isEditing ? 'Save Changes' : 'Create Refund'}
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+};

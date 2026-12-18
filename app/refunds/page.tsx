@@ -5,6 +5,7 @@ import { refundsApi } from '@/lib/api/endpoints/refunds';
 import { useSession } from '@/hooks/useSession';
 import { useCanDo } from '@/hooks/useCanDo';
 import type {
+  CreateRefundInput,
   RefundAction,
   RefundPermissions,
   RefundRequest,
@@ -13,15 +14,20 @@ import {
   RefundRequestsTable,
   RefundTransitionForm,
   RefundPermissionIndicator,
+  RefundFormDialog,
 } from '@/components/refunds';
-import { Loader2, Shield, AlertCircle, Leaf, Recycle, TrendingUp, Sparkles } from 'lucide-react';
+import { Loader2, Shield, AlertCircle, Leaf, Recycle, TrendingUp } from 'lucide-react';
+import { NavbarExtension } from '@/context/NavbarExtensionContext';
+import { NavButton } from '@/components/NavButton';
 
 export default function RefundsPage() {
   useSession();
   const [refunds, setRefunds] = useState<RefundRequest[]>([]);
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [showTransition, setShowTransition] = useState(false);
+  const [showFormDialog, setShowFormDialog] = useState(false);
   const [selectedRefund, setSelectedRefund] = useState<RefundRequest | null>(null);
 
   // Use the shared authorization hook that combines role + individual grants
@@ -42,44 +48,64 @@ export default function RefundsPage() {
     [canCreate, canEdit, canValidate, canApprove, canComplete],
   );
 
-  useEffect(() => {
-    async function loadData() {
-      try {
-        const res = await refundsApi.getQueues();
-        if (res?.success && Array.isArray(res.data?.items?.items)) {
-          setRefunds(res.data.items.items);
-        }
-      } catch (err) {
-        setError('Failed to load refund requests');
-        console.error(err);
-      } finally {
-        setLoading(false);
+  async function loadData(isRefresh = false) {
+    if (isRefresh) setRefreshing(true);
+    try {
+      const res = await refundsApi.getQueues();
+      if (res?.success && Array.isArray(res.data?.items?.items)) {
+        setRefunds(res.data.items.items);
+        setError(null);
       }
+    } catch (err) {
+      setError('Failed to load refund requests');
+      console.error(err);
+    } finally {
+      setLoading(false);
+      setRefreshing(false);
     }
+  }
 
+  useEffect(() => {
     loadData();
   }, []);
 
-  function handleTransitionSubmit(action: RefundAction, reason?: string) {
+  async function handleTransitionSubmit(action: RefundAction, reason?: string) {
     if (!selectedRefund) return;
 
-    refundsApi
-      .transition(selectedRefund.id, action, selectedRefund.version, reason)
-      .then((res) => {
-        if (res?.request) {
-          setRefunds((prev) =>
-            prev.map((r) =>
-              r.id === selectedRefund.id
-                ? { ...r, status: res.request.status, version: res.request.version }
-                : r,
-            ),
-          );
-          setShowTransition(false);
-        }
-      })
-      .catch((err) => {
-        console.error('Transition failed', err);
+    const res = await refundsApi.transition(
+      selectedRefund.id,
+      action,
+      selectedRefund.version,
+      reason,
+    );
+    if (res?.data?.request) {
+      setRefunds((prev) =>
+        prev.map((r) =>
+          r.id === selectedRefund.id
+            ? { ...r, status: res.data.request.status, version: res.data.request.version }
+            : r,
+        ),
+      );
+    }
+  }
+
+  async function handleFormSubmit(values: CreateRefundInput) {
+    if (selectedRefund) {
+      const res = await refundsApi.update(selectedRefund.id, {
+        ...values,
+        version: selectedRefund.version,
       });
+      if (res?.data?.request) {
+        setRefunds((prev) =>
+          prev.map((r) => (r.id === selectedRefund.id ? res.data.request : r)),
+        );
+      }
+    } else {
+      const res = await refundsApi.create(values);
+      if (res?.data?.request) {
+        setRefunds((prev) => [res.data.request, ...prev]);
+      }
+    }
   }
 
   const stats = useMemo(() => ({
@@ -154,22 +180,33 @@ export default function RefundsPage() {
             </p>
           </div>
         </div>
+      </header>
 
-        <div className="flex flex-col sm:flex-row items-center gap-3 w-full sm:w-auto">
-          <RefundPermissionIndicator permissions={permissions} />
-
+      <NavbarExtension>
+        <div className="flex items-center gap-2">
+          <NavButton
+            type="refresh"
+            text={refreshing ? 'Refreshing…' : 'Refresh'}
+            isLoading={refreshing}
+            disabled={refreshing}
+            onClick={() => loadData(true)}
+          />
           {permissions.canCreate && (
-            <button
-              onClick={() => setShowTransition(true)}
-              className="inline-flex items-center gap-2 px-5 py-2.5 bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white rounded-lg font-medium transition-all shadow-lg shadow-emerald-500/25 hover:shadow-emerald-500/40 active:scale-[0.98]"
-              aria-label="Create new refund request"
-            >
-              <Sparkles className="w-4 h-4" />
-              New Refund
-            </button>
+            <NavButton
+              type="add"
+              text="New Refund"
+              onClick={() => {
+                setSelectedRefund(null);
+                setShowFormDialog(true);
+              }}
+            />
           )}
         </div>
-      </header>
+      </NavbarExtension>
+
+      <div className="flex flex-col sm:flex-row items-center gap-3 w-full sm:w-auto mb-6">
+        <RefundPermissionIndicator permissions={permissions} />
+      </div>
 
       {/* Stats Grid - Eco Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-8 relative z-10">
@@ -232,6 +269,10 @@ export default function RefundsPage() {
               setSelectedRefund(refund);
               setShowTransition(true);
             }}
+            onEdit={(refund) => {
+              setSelectedRefund(refund);
+              setShowFormDialog(true);
+            }}
           />
         </Suspense>
       </section>
@@ -239,19 +280,25 @@ export default function RefundsPage() {
       {showTransition && selectedRefund && (
         <RefundTransitionForm
           refund={selectedRefund}
+          permissions={permissions}
           onSubmit={handleTransitionSubmit}
-          onClose={() => setShowTransition(false)}
+          onClose={() => {
+            setShowTransition(false);
+            setSelectedRefund(null);
+          }}
         />
       )}
 
-      {/* Eco footer note */}
-      <footer className="mt-10 pt-6 border-t border-border/30 relative z-10">
-        <p className="text-center text-xs text-muted-foreground/60 flex items-center justify-center gap-1.5">
-          <Leaf className="w-3 h-3 text-emerald-500" />
-          <span>Refunds managed digitally — saving paper, ink &amp; energy with every transaction</span>
-          <Recycle className="w-3 h-3 text-emerald-500" />
-        </p>
-      </footer>
+      {showFormDialog && (
+        <RefundFormDialog
+          refund={selectedRefund}
+          onSubmit={handleFormSubmit}
+          onClose={() => {
+            setShowFormDialog(false);
+            setSelectedRefund(null);
+          }}
+        />
+      )}
     </div>
   );
 }

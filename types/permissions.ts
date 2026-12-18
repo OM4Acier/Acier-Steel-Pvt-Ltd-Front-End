@@ -5,7 +5,9 @@
  * Used by permission-store, usePermissions hook, and PermissionGate component.
  */
 
-export type AppModule = 
+import { Resource, NewPermission } from '@/lib/config/permissions';
+
+export type AppModule =
   | 'leads' 
   | 'orders' 
   | 'users' 
@@ -42,4 +44,23 @@ export interface PermissionsResponse {
   role:         string;
   permissions:  string[];
   manifests?:   PermissionManifest[];
+}
+
+/**
+ * GET /api/permissions/available response shape.
+ *
+ * The backend owns this catalogue (ALL_PERMISSIONS + the resource:action
+ * model). The frontend only consumes it — see
+ * lib/api/endpoints/permissions.ts `getAvailablePermissions`.
+ */
+export interface AvailablePermissionResource {
+  resource:    Resource;
+  actions:     string[];        // bare action names, e.g. 'read', 'create', 'edit-invoice'
+  permissions: NewPermission[]; // full 'resource:action' strings, e.g. 'orders:read'
+}
+
+export interface AvailablePermissionsResponse {
+  success:    boolean;
+  permissions: NewPermission[]; // ALL_PERMISSIONS
+  resources:  AvailablePermissionResource[];
 }

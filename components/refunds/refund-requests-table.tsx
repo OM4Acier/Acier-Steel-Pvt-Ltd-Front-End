@@ -3,17 +3,20 @@ import { Table, TableHeader, TableRow, TableCell, TableBody } from '@/components
 import { RefundStatusBadge } from './refund-status-badge';
 import { Leaf, Recycle, User, Calendar, MoreHorizontal } from 'lucide-react';
 import type { RefundRequest, RefundPermissions } from '@/types/refunds.types';
+import { getAllowedTransitionRules, isEditableStatus } from '@/lib/refunds/state-machine';
 
 export interface RefundRequestsTableProps {
   refunds: RefundRequest[];
   permissions: RefundPermissions;
   onTransition?: (refund: RefundRequest) => void;
+  onEdit?: (refund: RefundRequest) => void;
 }
 
 export const RefundRequestsTable: React.FC<RefundRequestsTableProps> = ({
   refunds,
   permissions,
   onTransition,
+  onEdit,
 }) => {
   if (refunds.length === 0) {
     return (
@@ -47,7 +50,7 @@ export const RefundRequestsTable: React.FC<RefundRequestsTableProps> = ({
         <TableHeader className="bg-muted/50">
           <TableRow className="border-b border-border/30">
             <TableCell className="text-left font-medium text-xs uppercase tracking-wider text-muted-foreground">Customer</TableCell>
-            <TableCell className="text-left font-medium text-xs uppercase tracking-wider text-muted-foreground">Reason</TableCell>
+            <TableCell className="text-left font-medium text-xs uppercase tracking-wider text-muted-foreground">Bank Details / Info</TableCell>
             <TableCell className="text-right font-medium text-xs uppercase tracking-wider text-muted-foreground">Amount</TableCell>
             <TableCell className="text-center font-medium text-xs uppercase tracking-wider text-muted-foreground">Status</TableCell>
             <TableCell className="text-left font-medium text-xs uppercase tracking-wider text-muted-foreground">Created</TableCell>
@@ -67,7 +70,10 @@ export const RefundRequestsTable: React.FC<RefundRequestsTableProps> = ({
                 </div>
               </TableCell>
               <TableCell className="whitespace-normal max-w-[320px]">
-                <p className="text-sm leading-relaxed break-words">{refund.reason}</p>
+                <p className="text-sm leading-relaxed break-words">{refund.bankDetails || '—'}</p>
+                {refund.reason && (
+                  <p className="text-xs text-muted-foreground mt-0.5 break-words">{refund.reason}</p>
+                )}
               </TableCell>
               <TableCell className="text-right whitespace-nowrap font-medium tabular-nums">
                 {formatAmount(refund.amountPaise)}
@@ -83,21 +89,32 @@ export const RefundRequestsTable: React.FC<RefundRequestsTableProps> = ({
               </TableCell>
               <TableCell className="text-right whitespace-nowrap">
                 <div className="flex items-center justify-end gap-2">
-                  {permissions.canEdit && (
+                  {getAllowedTransitionRules(refund.status, permissions).length > 0 && (
                     <button
                       onClick={() => onTransition?.(refund)}
                       className="inline-flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium text-emerald-700 dark:text-emerald-400 hover:bg-emerald-100 dark:hover:bg-emerald-900/30 rounded-lg transition-colors"
-                      aria-label={`Transition refund: ${refund.id}`}
+                      aria-label={`Transition refund: ${refund.customerName}`}
                     >
                       <Leaf className="w-3.5 h-3.5" />
                       Transition
                     </button>
                   )}
-                  {permissions.canEdit && (
+                  {permissions.canEdit && isEditableStatus(refund.status) && (
                     <button
-                      className="inline-flex items-center justify-center p-2 text-muted-foreground hover:text-emerald-600 dark:hover:text-emerald-400 hover:bg-emerald-100 dark:hover:bg-emerald-900/30 rounded-lg transition-colors"
-                      aria-label={`View details: ${refund.id}`}
-                      title="View details"
+                      onClick={() => onEdit?.(refund)}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium text-emerald-700 dark:text-emerald-400 hover:bg-emerald-100 dark:hover:bg-emerald-900/30 rounded-lg transition-colors"
+                      aria-label={`Edit refund: ${refund.customerName}`}
+                    >
+                      <User className="w-3.5 h-3.5" />
+                      Edit
+                    </button>
+                  )}
+                  {permissions.canEdit && isEditableStatus(refund.status) && (
+                    <button
+                      onClick={() => onEdit?.(refund)}
+                      className="inline-flex items-center justify-center p-2 text-muted-foreground hover:text-emerald-600 dark:hover:text-emerald-600 dark:hover:bg-emerald-100 dark:hover:bg-emerald-900/30 rounded-lg transition-colors"
+                      aria-label={`View details: ${refund.customerName}`}
+                      title="Edit details"
                     >
                       <MoreHorizontal className="w-4 h-4" />
                     </button>

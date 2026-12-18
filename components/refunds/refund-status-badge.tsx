@@ -21,7 +21,12 @@ export const RefundStatusBadge: React.FC<RefundStatusBadgeProps> = ({
   size = 'md',
   className,
 }) => {
-  const sizeClass = size === 'sm' ? 'h-6 w-6 text-xs' : size === 'lg' ? 'h-8 w-8 text-lg' : 'h-7 w-7 text-sm';
+  const sizeClass =
+    size === 'sm'
+      ? 'px-2.5 py-0.5 text-xs'
+      : size === 'lg'
+        ? 'px-3.5 py-1.5 text-sm'
+        : 'px-3 py-1 text-xs';
 
   const statusMap: Record<string, { bg: string; text: string; icon: string; ecoIcon?: string }> = {
     Submitted: {
