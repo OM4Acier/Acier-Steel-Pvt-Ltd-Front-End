@@ -59,7 +59,10 @@ export type PermissionRole =
   | "accountant"
   | "operations"
   | "purchase-entry"
-  | "viewer";
+  | "viewer"
+  | "admin"
+  | "manager"
+  | "editor";
 
 /** All app-wide user roles (including unpersisted "public" fallback). */
 export type UserRole = PermissionRole | "public";
@@ -108,7 +111,10 @@ export const RESOURCE_ACTIONS = {
   attendance: ["read", "update"],
   visitors: ["read", "create", "update", "edit", "delete"],
   reports: ["read", "view", "export"],
-  users: ["manage"],
+  users: [
+    "read",
+    "manage",
+  ],
   quotations: ["read", "create", "edit"],
   products: ["read", "create", "edit"],
   "sheet-history": ["read"],
@@ -143,6 +149,13 @@ export const RESOURCES = Object.keys(RESOURCE_ACTIONS) as readonly Resource[];
 export type Permission = {
   [R in Resource]: `${R}:${(typeof RESOURCE_ACTIONS)[R][number]}`;
 }[Resource];
+
+/**
+ * Alias for `Permission` used by the role-axis gate layer
+ * (RoleGate, useCanDo, routes, GrantsSection). Kept as a separate name so
+ * the F2 type flip can replace `Permission` without touching call sites.
+ */
+export type NewPermission = Permission;
 
 /**
  * Flat list of every permission, generated from RESOURCE_ACTIONS so the two
@@ -310,6 +323,9 @@ export const ROLE_PERMISSIONS: Record<PermissionRole, Permission[]> = {
     "sheets:acierLeads:view",
     "sheets:nscLeads:view",
   ],
+  admin: [],
+  manager: [],
+  editor: [],
 };
 
 // ---------------------------------------------------------------------------
@@ -373,6 +389,6 @@ export function canRoleWithGrants(
  * Pure — no I/O, no clock, no randomness. Safe in a hot path and trivially
  * testable.
  */
-export function canRole(role: string | null, need: Permission): boolean {
+export function canRole(role: string | null | undefined, need: Permission): boolean {
   return canRoleWithGrants(role, [], need);
 }

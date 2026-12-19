@@ -34,6 +34,7 @@ const ROLE_COLORS: Record<UserRole, string> = {
   'manager':        'bg-teal-600 text-white',
   'viewer':         'bg-gray-500 text-white',
   'editor':         'bg-sky-600 text-white',
+  'public':         'bg-gray-400 text-white',
 };
 
 export function UserList({ currentUserId, refreshKey, onEdit, onDelete }: UserListProps) {
