@@ -40,6 +40,7 @@ import {
   KeyRound,
   FlaskConical,
   Search,
+  CreditCard,
 } from 'lucide-react';
 import { canRole, type NewPermission } from './permissions';
 import { NavColor } from './colors';
@@ -267,6 +268,7 @@ export const PROTECTED_ROUTES: RouteConfig[] = [
     kind:                 'internal',
     anonymous:            false,
     label:                'Refund',
+    icon:                 CreditCard,
     navColor:             'orange',
     showInNav:            true,
     navOrder:             11,
