@@ -40,6 +40,7 @@ import {
   KeyRound,
   FlaskConical,
   Search,
+  CreditCard,
 } from 'lucide-react';
 import { canRole, type NewPermission } from './permissions';
 import { NavColor } from './colors';
@@ -128,7 +129,8 @@ export const ROUTES = {
   ACCOUNT:          '/account',
   SHEETS_API_TEST:  '/sheets-api-test',
   MASTER_LIST:      '/master-list',
-  } as const;
+  REFUND:           '/refunds',
+} as const;
 
 export type AppRoute = (typeof ROUTES)[keyof typeof ROUTES];
 
@@ -268,6 +270,17 @@ export const PROTECTED_ROUTES: RouteConfig[] = [
     label:                'Customer',
     icon:                 Package,
     navColor:             'cyan', // Updated to Cyan
+    showInNav:            true,
+    navOrder:             11,
+  },
+  {
+    path:                 ROUTES.REFUND,
+    permission:           'public',
+    kind:                 'internal',
+    anonymous:            false,
+    label:                'Refund',
+    icon:                 CreditCard,
+    navColor:             'orange',
     showInNav:            true,
     navOrder:             11,
   },
