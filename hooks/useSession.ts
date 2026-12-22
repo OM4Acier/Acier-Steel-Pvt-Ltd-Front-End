@@ -66,6 +66,7 @@ export function useSession({
       name: clerkUser.fullName || clerkUser.username || 'User',
       email: clerkUser.primaryEmailAddress?.emailAddress || '',
       role: (clerkUser.publicMetadata?.role as string) || 'sales',
+      permissions: (clerkUser.publicMetadata?.permissions as string[]) || [],
       // Deprecated: components should not touch tokens directly
       accessToken: null,
     } as UserProfile;

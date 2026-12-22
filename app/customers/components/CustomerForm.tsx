@@ -40,15 +40,15 @@ interface CustomerFormProps {
 // ─── Shared style constants ───────────────────────────────────────────────────
 
 const S = {
-  sectionLabel: 'text-[21px] font-semibold tracking-tight text-[#1d1d1f] mb-3 flex items-center gap-2 font-display',
+  sectionLabel: 'text-[21px] font-semibold tracking-tight text-[#1d1d1f] dark:text-white mb-3 flex items-center gap-2 font-display',
   inputWrapper: 'space-y-1',
-  label: 'text-[14px] font-medium text-[#1d1d1f] ml-1 font-text',
+  label: 'text-[14px] font-medium text-[#1d1d1f] dark:text-gray-200 ml-1 font-text',
   // Editable
-  input: 'rounded-full h-12 border-[#e0e0e0] bg-white px-5 text-[17px] focus:border-[#0066cc] focus:ring-0 transition-all font-text',
-  textarea: 'rounded-[18px] min-h-[120px] p-5 border-[#e0e0e0] bg-white text-[17px] focus:border-[#0066cc] focus:ring-0 transition-all font-text leading-relaxed',
+  input: 'rounded-full h-12 border-[#e0e0e0] dark:border-gray-700 bg-white dark:bg-gray-900 px-5 text-[17px] text-[#1d1d1f] dark:text-white focus:border-[#0066cc] dark:focus:border-blue-400 focus:ring-0 transition-all font-text',
+  textarea: 'rounded-[18px] min-h-[120px] p-5 border-[#e0e0e0] dark:border-gray-700 bg-white dark:bg-gray-900 text-[17px] text-[#1d1d1f] dark:text-white focus:border-[#0066cc] dark:focus:border-blue-400 focus:ring-0 transition-all font-text leading-relaxed',
   // Read-only
-  roInput: 'rounded-full h-12 border-transparent bg-[#f5f5f7] px-5 text-[17px] font-text text-[#1d1d1f] cursor-default select-text',
-  roTextarea: 'rounded-[18px] min-h-[120px] p-5 border-transparent bg-[#f5f5f7] text-[17px] font-text text-[#1d1d1f] cursor-default select-text leading-relaxed',
+  roInput: 'rounded-full h-12 border-transparent bg-[#f5f5f7] dark:bg-gray-800 px-5 text-[17px] font-text text-[#1d1d1f] dark:text-gray-100 cursor-default select-text',
+  roTextarea: 'rounded-[18px] min-h-[120px] p-5 border-transparent bg-[#f5f5f7] dark:bg-gray-800 text-[17px] font-text text-[#1d1d1f] dark:text-gray-100 cursor-default select-text leading-relaxed',
 } as const;
 
 // ─── Component ───────────────────────────────────────────────────────────────
@@ -309,9 +309,9 @@ export const CustomerForm: React.FC<CustomerFormProps> = ({
       {/* ── Identity ─────────────────────────────────────────────────────── */}
       <section>
         <h3 className={S.sectionLabel}>
-          <Building2 className="w-5 h-5 text-[#0066cc]" /> Entity Identity
-        </h3>
-        <div className="grid gap-3">
+                  <Building2 className="w-5 h-5 text-[#0066cc] dark:text-[#0066cc] opacity-90" /> Entity Identity
+                </h3>
+                <div className="grid gap-3">
           <div className={S.inputWrapper}>
             <Label htmlFor="name" className={S.label}>Legal Business Name</Label>
             <Input
@@ -380,7 +380,7 @@ export const CustomerForm: React.FC<CustomerFormProps> = ({
               variant="ghost"
               size="sm"
               onClick={addContact}
-              className="h-8 px-4 rounded-full text-[14px] font-medium text-[#0066cc] hover:bg-[#f5f5f7] transition-all font-text"
+              className="h-8 px-4 rounded-full text-[14px] font-medium text-[#0066cc] hover:bg-[#f5f5f7] dark:hover:bg-gray-800 transition-all font-text"
             >
               <Plus className="w-4 h-4 mr-1" /> Add Channel
             </Button>
@@ -456,7 +456,7 @@ export const CustomerForm: React.FC<CustomerFormProps> = ({
                 size="sm"
                 onClick={addShipping}
                 disabled={isAddressLoading}
-                className="h-8 px-4 rounded-full text-[14px] font-medium text-[#0066cc] hover:bg-[#f5f5f7] transition-all font-text"
+                className="h-8 px-4 rounded-full text-[14px] font-medium text-[#0066cc] hover:bg-[#f5f5f7] dark:hover:bg-gray-800 transition-all font-text"
               >
                 <Plus className="w-4 h-4 mr-1" /> Add Hub
               </Button>
@@ -465,9 +465,9 @@ export const CustomerForm: React.FC<CustomerFormProps> = ({
 
           <div className="grid gap-3">
             {isAddressLoading ? (
-              <div className="text-center py-10 rounded-[18px] border-2 border-dashed border-[#f0f0f0] bg-[#f5f5f7]/30">
-                <Loader2 className="w-8 h-8 animate-spin text-[#cccccc] mx-auto mb-2" />
-                <p className="text-[14px] font-medium text-[#aaaaaa] font-text uppercase tracking-widest">
+              <div className="text-center py-10 rounded-[18px] border-2 border-dashed border-[#f0f0f0] dark:border-gray-700 bg-[#f5f5f7]/30 dark:bg-gray-800/30">
+                <Loader2 className="w-8 h-8 animate-spin text-[#cccccc] dark:text-gray-500 mx-auto mb-2" />
+                <p className="text-[14px] font-medium text-[#aaaaaa] dark:text-gray-400 font-text uppercase tracking-widest">
                   Fetching Hubs...
                 </p>
               </div>
@@ -479,8 +479,8 @@ export const CustomerForm: React.FC<CustomerFormProps> = ({
                     className={cn(
                       'p-4 rounded-[18px] space-y-3 relative group transition-all',
                       readOnly
-                        ? 'bg-[#f5f5f7] border border-transparent'
-                        : 'bg-[#f5f5f7] border border-[#e0e0e0]',
+                        ? 'bg-[#f5f5f7] dark:bg-gray-800 border border-transparent'
+                        : 'bg-[#f5f5f7] dark:bg-gray-800 border border-[#e0e0e0] dark:border-gray-700',
                     )}
                   >
                     {!readOnly && (
@@ -489,7 +489,7 @@ export const CustomerForm: React.FC<CustomerFormProps> = ({
                         variant="ghost"
                         size="icon"
                         onClick={() => removeShipping(idx)}
-                        className="absolute top-3 right-3 h-8 w-8 rounded-full text-[#7a7a7a] hover:text-red-500 hover:bg-white transition-all opacity-0 group-hover:opacity-100"
+                        className="absolute top-3 right-3 h-8 w-8 rounded-full text-[#7a7a7a] dark:text-gray-400 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-900/20 transition-all opacity-0 group-hover:opacity-100"
                       >
                         <X className="w-4 h-4" />
                       </Button>
@@ -507,8 +507,8 @@ export const CustomerForm: React.FC<CustomerFormProps> = ({
                         readOnly={readOnly}
                         className={cn(
                           readOnly
-                            ? 'rounded-full h-10 border-transparent bg-white px-4 text-[15px] font-text cursor-default'
-                            : 'rounded-full h-10 border-[#e0e0e0] bg-white px-4 text-[15px] focus:border-[#0066cc] focus:ring-0 transition-all font-text',
+                            ? 'rounded-full h-10 border-transparent bg-white dark:bg-gray-900 px-4 text-[15px] font-text cursor-default text-[#1d1d1f] dark:text-gray-100'
+                            : 'rounded-full h-10 border-[#e0e0e0] dark:border-gray-700 bg-white dark:bg-gray-900 px-4 text-[15px] focus:border-[#0066cc] dark:focus:border-blue-400 focus:ring-0 transition-all font-text text-[#1d1d1f] dark:text-white',
                           !readOnly && errors[`shippingAddresses_${idx}_label`] && 'border-red-500 bg-red-50/10',
                         )}
                       />
@@ -527,8 +527,8 @@ export const CustomerForm: React.FC<CustomerFormProps> = ({
                         readOnly={readOnly}
                         className={cn(
                           readOnly
-                            ? 'rounded-[11px] min-h-[80px] p-4 text-[14px] border-transparent bg-white font-text leading-relaxed cursor-default'
-                            : 'rounded-[11px] min-h-[80px] p-4 text-[14px] border-[#e0e0e0] bg-white focus:border-[#0066cc] focus:ring-0 transition-all font-text leading-relaxed',
+                            ? 'rounded-[11px] min-h-[80px] p-4 text-[14px] border-transparent bg-white dark:bg-gray-900 font-text leading-relaxed cursor-default text-[#1d1d1f] dark:text-gray-100'
+                            : 'rounded-[11px] min-h-[80px] p-4 text-[14px] border-[#e0e0e0] dark:border-gray-700 bg-white dark:bg-gray-900 focus:border-[#0066cc] dark:focus:border-blue-400 focus:ring-0 transition-all font-text leading-relaxed text-[#1d1d1f] dark:text-white',
                           !readOnly && errors[`shippingAddresses_${idx}_address`] && 'border-red-500 bg-red-50/10',
                         )}
                       />
@@ -538,9 +538,9 @@ export const CustomerForm: React.FC<CustomerFormProps> = ({
                 ))}
 
                 {(formData.shippingAddresses ?? []).length === 0 && (
-                  <div className="text-center py-6 rounded-[18px] border-2 border-dashed border-[#e0e0e0] bg-[#f5f5f7]/50">
-                    <MapPin className="w-10 h-10 text-[#cccccc] mx-auto mb-2" />
-                    <p className="text-[14px] font-medium text-[#7a7a7a] font-text uppercase tracking-widest">
+                  <div className="text-center py-6 rounded-[18px] border-2 border-dashed border-[#e0e0e0] dark:border-gray-700 bg-[#f5f5f7]/50 dark:bg-gray-800/50">
+                    <MapPin className="w-10 h-10 text-[#cccccc] dark:text-gray-500 mx-auto mb-2" />
+                    <p className="text-[14px] font-medium text-[#7a7a7a] dark:text-gray-400 font-text uppercase tracking-widest">
                       No secondary sites added
                     </p>
                   </div>
@@ -559,7 +559,7 @@ export const CustomerForm: React.FC<CustomerFormProps> = ({
             type="button"
             variant="ghost"
             onClick={onCancel}
-            className="flex-1 h-12 rounded-full font-medium text-[#1d1d1f] hover:bg-[#f5f5f7] transition-all font-text text-[17px]"
+            className="flex-1 h-12 rounded-full font-medium text-[#1d1d1f] hover:bg-[#f5f5f7] transition-all font-text text-[17px] dark:text-[#1d1d1f]"
           >
             Discard
           </Button>
@@ -567,7 +567,7 @@ export const CustomerForm: React.FC<CustomerFormProps> = ({
           <Button
             type="submit"
             disabled={isLoading || isAddressLoading}
-            className="flex-[2] h-12 rounded-full bg-[#0066cc] hover:bg-[#0071e3] text-white font-semibold text-[17px] transition-all active:scale-[0.98] font-text"
+            className="flex-[2] h-12 rounded-full bg-[#0066cc] hover:bg-[#0071e3] text-white font-semibold text-[17px] transition-all active:scale-[0.98] font-text dark:bg-[#0066cc] dark:hover:bg-[#0071e3] dark:text-white"
           >
             {isLoading || isAddressLoading ? (
               <Loader2 className="w-5 h-5 animate-spin mr-2" />

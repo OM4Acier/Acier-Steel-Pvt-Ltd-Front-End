@@ -143,7 +143,7 @@ export const FileUploadSection: React.FC<FileUploadSectionProps> = ({
       {/* Collapsible Content */}
       <div
         className={`pt-3 space-y-4 transition-all duration-300 ease-in-out ${
-          isOpen ? 'max-h-[1000px] opacity-100' : 'max-h-0 opacity-0 overflow-hidden'
+          isOpen ? 'max-h-[40vh] opacity-100 overflow-y-auto' : 'max-h-0 opacity-0 overflow-hidden'
         }`}
       >
         {/* Upload Area - Only show in edit mode */}

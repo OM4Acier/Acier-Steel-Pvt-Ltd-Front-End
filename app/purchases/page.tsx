@@ -49,7 +49,8 @@ import {
   Purchase,
   PurchaseStatus,
   FileReference,
-  EditHistoryEntry
+  EditHistoryEntry,
+  FileUploadResponse
 } from '@/types/purchases.types';
 import { useUser } from '@clerk/react';
 
@@ -171,12 +172,6 @@ interface PurchaseCardProps {
   onSelectPurchase: (purchase: Purchase) => void;
 }
 
-// --- Component: PurchaseCard ---
-interface PurchaseCardProps {
-  purchase: Purchase;
-  onSelectPurchase: (purchase: Purchase) => void;
-}
-
 const PurchaseCard: React.FC<PurchaseCardProps> = React.memo(({ purchase, onSelectPurchase }) => {
   const statusColor = PURCHASE_STATUS_COLORS[purchase.status] || 'bg-gray-500';
   const statusIcon = PURCHASE_STATUS_ICONS[purchase.status] || <Info className="w-4 h-4 mr-2" />;
@@ -271,6 +266,7 @@ const PurchaseManagementPanel: React.FC<PurchaseManagementPanelProps> = ({
   fetchPurchases,
   purchaseError,
   purchases,
+  setPurchases,
   viewMode,
   NewPurchaseDialog,
   setIsNewPurchaseDialogOpen: setIsNewPurchaseDialogOpenProp // Renamed to avoid confusion
@@ -305,6 +301,7 @@ const PurchaseManagementPanel: React.FC<PurchaseManagementPanelProps> = ({
   const [selectedUnloadingPhotos, setSelectedUnloadingPhotos] = useState<File[]>([]);
   const [selectedInvoiceFiles, setSelectedInvoiceFiles] = useState<File[]>([]);
   const [uploadingFiles, setUploadingFiles] = useState<boolean>(false);
+  const [isMutating, setIsMutating] = useState<boolean>(false); // prevents duplicate submissions
   const [showEditHistory, setShowEditHistory] = useState<boolean>(false);
   const [deletingFileId, setDeletingFileId] = useState<string | null>(null); // New state for animation
 
@@ -320,6 +317,19 @@ const PurchaseManagementPanel: React.FC<PurchaseManagementPanelProps> = ({
     unloadingPhotos: useRef<HTMLInputElement | null>(null),
     invoiceFiles: useRef<HTMLInputElement | null>(null),
   };
+
+  // --- Optimistic list updates (avoid a full server re-fetch after every mutation) ---
+  const refreshPurchaseInList = useCallback((updated: Purchase) => {
+    setPurchases(prev => prev.map(p => p.id === updated.id ? updated : p));
+  }, [setPurchases]);
+
+  const appendPurchaseToList = useCallback((p: Purchase) => {
+    setPurchases(prev => [p, ...prev]);
+  }, [setPurchases]);
+
+  const removePurchaseFromList = useCallback((id: string) => {
+    setPurchases(prev => prev.filter(p => p.id !== id));
+  }, [setPurchases]);
 
   // Sync external dialog state with internal state
   useEffect(() => {
@@ -420,25 +430,17 @@ const PurchaseManagementPanel: React.FC<PurchaseManagementPanelProps> = ({
         toast.success('File deleted successfully!');
 
 
-        setTimeout(async () => { // Make the setTimeout callback async
-          // Instead of atomic update, re-fetch all purchases to guarantee consistency
-          await fetchPurchases();
-          // After re-fetch, re-select the purchase to update dialog state
-          const latestPurchase = purchases.find(p => p.id === selectedPurchase.id);
-          if (latestPurchase) {
-            setSelectedPurchase(latestPurchase);
-            setEditedPurchaseData({ ...latestPurchase });
-            setCurrentAttachments(latestPurchase.attachments || []);
-            setCurrentUnloadingPhotos(latestPurchase.unloadingPhotos || []);
-            setCurrentInvoiceFiles(latestPurchase.invoiceFiles || []);
-          } else {
-            // If the purchase itself was somehow deleted, close the dialog
-            setIsPurchaseDetailsDialogOpen(false);
-            setSelectedPurchase(null);
-            setEditedPurchaseData({});
-          }
-          setDeletingFileId(null); // Reset deleting file ID
-        }, 300); // Match CSS transition duration
+        // Optimistically remove the file from local state — no full server re-fetch needed
+        const fileKey = stage === 'attachments' ? 'attachments' : stage === 'unloadingPhotos' ? 'unloadingPhotos' : 'invoiceFiles';
+        const currentList = ((selectedPurchase as any)?.[fileKey] || []) as FileReference[];
+        const updatedList = currentList.filter(f => f.fileId !== fileId);
+        const updatedPurchase = { ...selectedPurchase as Purchase, [fileKey]: updatedList } as Purchase;
+        if (stage === 'attachments') setCurrentAttachments(updatedList);
+        else if (stage === 'unloadingPhotos') setCurrentUnloadingPhotos(updatedList);
+        else setCurrentInvoiceFiles(updatedList);
+        setSelectedPurchase(updatedPurchase);
+        refreshPurchaseInList(updatedPurchase);
+        setDeletingFileId(null);
       } else {
         throw new Error(response.message || "File deletion failed on server.");
       }
@@ -493,10 +495,11 @@ const PurchaseManagementPanel: React.FC<PurchaseManagementPanelProps> = ({
       });
 
       // 2. If there are new attachments selected, upload them
+      let uploadResponse: FileUploadResponse | undefined;
       if (newPurchaseAttachments.length > 0) {
         const filesDataForApi = await Promise.all(newPurchaseAttachments.map(compressAndConvertFile));
 
-        const uploadResponse = await apiService.uploadFile(createdPurchase.purchaseNo, 'purchase-product', filesDataForApi);
+        uploadResponse = await apiService.uploadFile(createdPurchase.purchaseNo, 'purchase-product', filesDataForApi);
 
         if (uploadResponse.success && uploadResponse.uploadedFiles.length > 0) {
           toast.success(`Product attachments uploaded for new purchase.`);
@@ -515,8 +518,11 @@ const PurchaseManagementPanel: React.FC<PurchaseManagementPanelProps> = ({
         toast.success(`Purchase ${createdPurchase.purchaseNo} created successfully!`);
       }
 
-      // After successful creation and any file uploads, re-fetch all purchases
-      await fetchPurchases();
+      // Optimistically add to the local list instead of a full server re-fetch
+      const entry = uploadResponse?.uploadedFiles?.length
+        ? { ...createdPurchase, attachments: uploadResponse.uploadedFiles }
+        : createdPurchase;
+      appendPurchaseToList(entry);
 
       setIsNewPurchaseDialogOpen(false);
       setNewPurchaseData({
@@ -573,6 +579,8 @@ const PurchaseManagementPanel: React.FC<PurchaseManagementPanelProps> = ({
       return;
     }
     toast.info(`Approving purchase ${purchase.purchaseNo}...`);
+    if (isMutating) return;
+    setIsMutating(true);
     try {
       await apiService.updatePurchase(
         purchase.id,
@@ -581,10 +589,12 @@ const PurchaseManagementPanel: React.FC<PurchaseManagementPanelProps> = ({
         `Purchase approved by ${currentUser.name || currentUser.email}.`
       );
       toast.success(`Purchase ${purchase.purchaseNo} approved!`);
-      await fetchPurchases(); // Re-fetch all purchases
+      refreshPurchaseInList({ ...purchase, status: 'Approved' });
       setIsPurchaseDetailsDialogOpen(false); // Close dialog after action
     } catch (error: any) {
       toast.error(`Failed to approve purchase: ${error.message}`);
+    } finally {
+      setIsMutating(false);
     }
   };
 
@@ -595,6 +605,8 @@ const PurchaseManagementPanel: React.FC<PurchaseManagementPanelProps> = ({
       return;
     }
     toast.info(`Cancelling purchase ${selectedPurchase.purchaseNo}...`);
+    if (isMutating) return;
+    setIsMutating(true);
     try {
       await apiService.updatePurchase(
         selectedPurchase.id,
@@ -603,16 +615,17 @@ const PurchaseManagementPanel: React.FC<PurchaseManagementPanelProps> = ({
         `Purchase cancelled by ${currentUser.name || currentUser.email}. Remarks: ${cancelRemarks || 'No remarks provided.'}`
       );
       toast.success(`Purchase ${selectedPurchase.purchaseNo} cancelled!`);
-      await fetchPurchases(); // Re-fetch all purchases
+      refreshPurchaseInList({ ...selectedPurchase, status: 'Cancelled', cancellationRemarks: cancelRemarks || 'No remarks provided.' });
       setCancelRemarks('');
       setIsCancelPurchaseDialogOpen(false); // Close cancel dialog
       setIsPurchaseDetailsDialogOpen(false); // Close details dialog
     } catch (error: any) {
       toast.error(`Failed to cancel purchase: ${error.message}`);
+    } finally {
+      setIsMutating(false);
     }
   };
 
-  // --- Edit Purchase Logic ---
   // --- Edit Purchase Logic ---
   const handleSaveEditedPurchase = async () => {
     if (!selectedPurchase || !currentUser) {
@@ -647,8 +660,8 @@ const PurchaseManagementPanel: React.FC<PurchaseManagementPanelProps> = ({
     setUploadingFiles(true); // Start loading state
 
     try {
-      // --- Step 1: Save text field changes if any ---
-      const changes = [];
+      // --- Step 1: Collect text field changes ---
+      const changes: string[] = [];
       // Track changes for history
       if (editedPurchaseData.supplierName !== selectedPurchase.supplierName) changes.push(`Supplier Name to '${editedPurchaseData.supplierName}'`);
       if (editedPurchaseData.supplierContactNumber !== selectedPurchase.supplierContactNumber) changes.push(`Supplier Contact No. to '${editedPurchaseData.supplierContactNumber}'`);
@@ -663,7 +676,40 @@ const PurchaseManagementPanel: React.FC<PurchaseManagementPanelProps> = ({
         changes.push(`Status to '${editedPurchaseData.status}'`);
       }
 
-      // Only call update API if there are actual changes (text or status)
+      // --- Step 2: Upload all selected files in parallel (independent stages) ---
+      const uploadStage = async (
+        stageKey: 'attachments' | 'unloadingPhotos' | 'invoiceFiles',
+        apiStage: 'purchase-product' | 'purchase-vehicle' | 'purchase-invoice',
+        files: File[],
+      ) => {
+        const filesDataForApi = await Promise.all(files.map(compressAndConvertFile));
+        const res = await apiService.uploadFile(selectedPurchase.purchaseNo, apiStage, filesDataForApi);
+        return { stageKey, files: res.uploadedFiles || [] };
+      };
+
+      const uploadJobs: Promise<{ stageKey: string; files: FileReference[] }>[] = [];
+      if (selectedAttachments.length > 0) {
+        toast.info(`Uploading ${selectedAttachments.length} product file(s)...`);
+        uploadJobs.push(uploadStage('attachments', 'purchase-product', selectedAttachments));
+      }
+      if (selectedUnloadingPhotos.length > 0) {
+        toast.info(`Uploading ${selectedUnloadingPhotos.length} vehicle photo(s)...`);
+        uploadJobs.push(uploadStage('unloadingPhotos', 'purchase-vehicle', selectedUnloadingPhotos));
+      }
+      if (selectedInvoiceFiles.length > 0) {
+        toast.info(`Uploading ${selectedInvoiceFiles.length} invoice file(s)...`);
+        uploadJobs.push(uploadStage('invoiceFiles', 'purchase-invoice', selectedInvoiceFiles));
+      }
+      const uploadResults = uploadJobs.length ? await Promise.all(uploadJobs) : [];
+
+      // Record file additions in the change history
+      uploadResults.forEach(({ stageKey, files }) => {
+        if (files.length > 0) {
+          changes.push(`${stageKey}: ${files.length} file(s) added`);
+        }
+      });
+
+      // --- Step 3: Single update with text + file changes (one server round-trip) ---
       if (changes.length > 0) {
         toast.info('Saving changes...');
 
@@ -681,6 +727,14 @@ const PurchaseManagementPanel: React.FC<PurchaseManagementPanelProps> = ({
         delete fieldsToUpdate.invoiceFiles;
         delete (fieldsToUpdate as any).__v;
 
+        // Merge uploaded file references into the payload
+        uploadResults.forEach(({ stageKey, files }) => {
+          if (files.length > 0) {
+            const current = (selectedPurchase as any)[stageKey] || [];
+            (fieldsToUpdate as any)[stageKey] = [...current, ...files];
+          }
+        });
+
         const description = `Purchase details updated: ${changes.join('; ')}`;
 
         await apiService.updatePurchase(
@@ -692,89 +746,29 @@ const PurchaseManagementPanel: React.FC<PurchaseManagementPanelProps> = ({
         toast.success('Changes saved.');
       }
 
-      // --- Step 2: Upload files sequentially ---
+      // --- Step 4: Optimistic refresh of the local list (no full server re-fetch) ---
+      if (changes.length > 0) {
+        const finalPurchase: Purchase = {
+          ...selectedPurchase,
+          ...editedPurchaseData,
+          id: selectedPurchase.id,
+          purchaseNo: selectedPurchase.purchaseNo, // never change purchaseNo
+        } as any;
 
-      // 2a. Product Attachments
-      if (selectedAttachments.length > 0) {
-        toast.info(`Uploading ${selectedAttachments.length} product file(s)...`);
-        const filesDataForApi = await Promise.all(selectedAttachments.map(compressAndConvertFile));
-        const uploadResponse = await apiService.uploadFile(selectedPurchase.purchaseNo, 'purchase-product', filesDataForApi);
+        // Append newly uploaded files to the existing arrays
+        uploadResults.forEach(({ stageKey, files }) => {
+          if (files.length > 0) {
+            (finalPurchase as any)[stageKey] = [...((selectedPurchase as any)[stageKey] || []), ...files];
+          }
+        });
 
-        if (uploadResponse.success && uploadResponse.uploadedFiles.length > 0) {
-          // Append new files to existing ones for the record update
-          const currentFiles = selectedPurchase.attachments || [];
-          const newFiles = uploadResponse.uploadedFiles;
-
-          await apiService.updatePurchase(
-            selectedPurchase.id,
-            { attachments: [...currentFiles, ...newFiles] },
-            currentUser,
-            `Product attachments added: ${newFiles.map(f => f.filename).join(', ')}`
-          );
-          toast.success('Product files uploaded.');
-        }
+        refreshPurchaseInList(finalPurchase);
+        setSelectedAttachments([]);
+        setSelectedUnloadingPhotos([]);
+        setSelectedInvoiceFiles([]);
+        setIsEditMode(false);
+        toast.success('All updates completed successfully!');
       }
-
-      // 2b. Vehicle Unloading Photos
-      if (selectedUnloadingPhotos.length > 0) {
-        toast.info(`Uploading ${selectedUnloadingPhotos.length} vehicle photo(s)...`);
-        const filesDataForApi = await Promise.all(selectedUnloadingPhotos.map(compressAndConvertFile));
-        const uploadResponse = await apiService.uploadFile(selectedPurchase.purchaseNo, 'purchase-vehicle', filesDataForApi);
-
-        if (uploadResponse.success && uploadResponse.uploadedFiles.length > 0) {
-          // We need to fetch the LATEST state of the purchase because Step 2a might have updated it.
-          // However, for simplicity and since we are updating different fields, we can use the 'selectedPurchase' 
-          // BUT 'selectedPurchase' is stale if we don't refetch. 
-          // Actually, since we are just appending to a specific field that wasn't touched by 2a, 
-          // we just need to make sure we don't overwrite other fields. 
-          // The updatePurchase implementation in this file sends a PATCH-like update (only the fields in payload).
-          // So it is safe to just send { unloadingPhotos: ... }.
-          // BUT we need the CURRENT existing unloadingPhotos. 
-          // 'selectedPurchase.unloadingPhotos' is from the beginning of the edit session. 
-          // This is fine as long as no one else added photos in the meantime.
-
-          const currentFiles = selectedPurchase.unloadingPhotos || [];
-          const newFiles = uploadResponse.uploadedFiles;
-
-          await apiService.updatePurchase(
-            selectedPurchase.id,
-            { unloadingPhotos: [...currentFiles, ...newFiles] },
-            currentUser,
-            `Vehicle unloading photos added: ${newFiles.map(f => f.filename).join(', ')}`
-          );
-          toast.success('Vehicle photos uploaded.');
-        }
-      }
-
-      // 2c. Invoice Files
-      if (selectedInvoiceFiles.length > 0) {
-        toast.info(`Uploading ${selectedInvoiceFiles.length} invoice file(s)...`);
-        const filesDataForApi = await Promise.all(selectedInvoiceFiles.map(compressAndConvertFile));
-        const uploadResponse = await apiService.uploadFile(selectedPurchase.purchaseNo, 'purchase-invoice', filesDataForApi);
-
-        if (uploadResponse.success && uploadResponse.uploadedFiles.length > 0) {
-          const currentFiles = selectedPurchase.invoiceFiles || [];
-          const newFiles = uploadResponse.uploadedFiles;
-
-          await apiService.updatePurchase(
-            selectedPurchase.id,
-            { invoiceFiles: [...currentFiles, ...newFiles] },
-            currentUser,
-            `Invoice files added: ${newFiles.map(f => f.filename).join(', ')}`
-          );
-          toast.success('Invoice files uploaded.');
-        }
-      }
-
-      // --- Step 3: Fetch fresh data from server ---
-      await fetchPurchases();
-
-      // --- Step 4: Cleanup and exit edit mode ---
-      setSelectedAttachments([]);
-      setSelectedUnloadingPhotos([]);
-      setSelectedInvoiceFiles([]);
-      setIsEditMode(false);
-      toast.success('All updates completed successfully!');
 
     } catch (error: any) {
       toast.error(`Failed to save changes: ${error.message}`);
@@ -808,6 +802,8 @@ const PurchaseManagementPanel: React.FC<PurchaseManagementPanelProps> = ({
     }
 
     toast.info(`Transitioning purchase ${selectedPurchase.purchaseNo} to Invoiced...`);
+    if (isMutating) return;
+    setIsMutating(true);
     try {
       await apiService.updatePurchase(
         selectedPurchase.id,
@@ -819,11 +815,13 @@ const PurchaseManagementPanel: React.FC<PurchaseManagementPanelProps> = ({
         `Purchase transitioned to Invoiced by ${currentUser.name || currentUser.email}.`
       );
       toast.success(`Purchase ${selectedPurchase.purchaseNo} moved to Invoiced!`);
-      await fetchPurchases(); // Re-fetch all purchases
+      refreshPurchaseInList({ ...selectedPurchase, status: 'Invoiced', vehicleNumber: editedPurchaseData.vehicleNumber });
       setIsEditMode(false); // Exit edit mode after transition
       setIsPurchaseDetailsDialogOpen(false); // Close dialog
     } catch (error: any) {
       toast.error(`Failed to transition to Invoiced: ${error.message}`);
+    } finally {
+      setIsMutating(false);
     }
   };
 
@@ -851,6 +849,8 @@ const PurchaseManagementPanel: React.FC<PurchaseManagementPanelProps> = ({
     }
 
     toast.info(`Marking purchase ${selectedPurchase.purchaseNo} as Completed...`);
+    if (isMutating) return;
+    setIsMutating(true);
     try {
       await apiService.updatePurchase(
         selectedPurchase.id,
@@ -864,11 +864,13 @@ const PurchaseManagementPanel: React.FC<PurchaseManagementPanelProps> = ({
         `Purchase details updated by ${currentUser.name || currentUser.email}.`
       );
       toast.success(`Purchase ${selectedPurchase.purchaseNo} marked as Completed!`);
-      await fetchPurchases(); // Re-fetch all purchases
+      refreshPurchaseInList({ ...selectedPurchase, status: 'Completed', invoiceDate: editedPurchaseData.invoiceDate, invoiceNumber: editedPurchaseData.invoiceNumber });
       setIsEditMode(false); // Exit edit mode after transition
       setIsPurchaseDetailsDialogOpen(false); // Close dialog
     } catch (error: any) {
       toast.error(`Failed to mark as Completed: ${error.message}`);
+    } finally {
+      setIsMutating(false);
     }
   };
 
@@ -886,15 +888,19 @@ const PurchaseManagementPanel: React.FC<PurchaseManagementPanelProps> = ({
       return;
     }
     toast.info(`Deleting purchase ${purchaseToDelete.purchaseNo}...`);
+    if (isMutating) return;
+    setIsMutating(true);
     try {
       await apiService.deletePurchase(purchaseToDelete.id);
       toast.success(`Purchase ${purchaseToDelete.purchaseNo} deleted.`);
-      await fetchPurchases(); // Re-fetch all purchases
+      removePurchaseFromList(purchaseToDelete.id);
       setIsConfirmDeleteDialogOpen(false);
       setIsPurchaseDetailsDialogOpen(false); // Close details dialog if open
       setSelectedPurchase(null); // Clear selected purchase
     } catch (error: any) {
       toast.error(`Failed to delete purchase: ${error.message}`);
+    } finally {
+      setIsMutating(false);
     }
   };
 
@@ -1741,7 +1747,7 @@ const PurchaseManagementPanel: React.FC<PurchaseManagementPanelProps> = ({
                     {/* Purchase Approval Actions (Super Admin Only, visible when status is 'Pending') */}
                     {isSuperAdmin(currentUser.role) && selectedPurchase.status === 'Pending' && (
                       <>
-                        <Button className="bg-green-600 hover:bg-green-700 text-white font-semibold py-2 px-5 rounded-full shadow-md transition duration-300 ease-in-out transform hover:scale-105" onClick={() => handleApprovePurchase(selectedPurchase)}>
+                        <Button className="bg-green-600 hover:bg-green-700 text-white font-semibold py-2 px-5 rounded-full shadow-md transition duration-300 ease-in-out transform hover:scale-105" onClick={() => handleApprovePurchase(selectedPurchase)} disabled={isMutating}>
                           <Check className="w-4 h-4 mr-2" /> Approve
                         </Button>
                       </>
@@ -1752,7 +1758,7 @@ const PurchaseManagementPanel: React.FC<PurchaseManagementPanelProps> = ({
                       <Button
                         className="bg-purple-600 hover:bg-purple-700 text-white px-5 py-2 rounded-full shadow-md transform transition-transform duration-200 hover:scale-105"
                         onClick={handleTransitionToInvoiced}
-                        disabled={isMoveToInvoicedButtonDisabled}
+                        disabled={isMoveToInvoicedButtonDisabled || isMutating}
                       >
                         <Truck className="w-4 h-4 mr-2" /> Move to Invoiced
                       </Button>
@@ -1763,7 +1769,7 @@ const PurchaseManagementPanel: React.FC<PurchaseManagementPanelProps> = ({
                       <Button
                         className="bg-emerald-600 hover:bg-emerald-700 text-white px-5 py-2 rounded-full shadow-md transform transition-transform duration-200 hover:scale-105"
                         onClick={handleTransitionToCompleted}
-                        disabled={isMarkCompletedButtonDisabled}
+                        disabled={isMarkCompletedButtonDisabled || isMutating}
                       >
                         <CheckCircle className="w-4 h-4 mr-2" /> Mark Completed
                       </Button>
@@ -1844,7 +1850,7 @@ const PurchaseManagementPanel: React.FC<PurchaseManagementPanelProps> = ({
           </DialogHeader>
           <DialogFooter className="mt-4">
             <Button variant="outline" onClick={() => setIsConfirmDeleteDialogOpen(false)}>Cancel</Button>
-            <Button variant="destructive" onClick={handleDeletePurchase}>
+            <Button variant="destructive" onClick={handleDeletePurchase} disabled={isMutating}>
               <Trash2 className="w-4 h-4 mr-2" /> Delete
             </Button>
           </DialogFooter>
@@ -1868,7 +1874,7 @@ const PurchaseManagementPanel: React.FC<PurchaseManagementPanelProps> = ({
           </div>
           <DialogFooter className="mt-4">
             <Button variant="outline" onClick={() => setIsCancelPurchaseDialogOpen(false)}>Cancel</Button>
-            <Button variant="destructive" onClick={handleCancelPurchaseSubmit}>
+            <Button variant="destructive" onClick={handleCancelPurchaseSubmit} disabled={isMutating}>
               <Ban className="w-4 h-4 mr-2" /> Confirm Cancel
             </Button>
           </DialogFooter>
@@ -1890,6 +1896,7 @@ export default function App() {
   const [purchases, setPurchases] = useState<Purchase[]>([]);
   const [loadingPurchases, setLoadingPurchases] = useState<boolean>(true);
   const [purchaseError, setPurchaseError] = useState<string>('');
+  const isInitialLoadRef = useRef(true);
 
   const [viewMode, setViewMode] = useState<'grouped' | 'grid'>('grouped'); // 'grouped' or 'grid'
   const [isNewPurchaseDialogOpen, setIsNewPurchaseDialogOpen] = useState<boolean>(false);
@@ -1910,7 +1917,10 @@ export default function App() {
 
 
   const fetchPurchases = useCallback(async () => {
-    setLoadingPurchases(true);
+    const isInitial = isInitialLoadRef.current;
+    if (isInitial) {
+      setLoadingPurchases(true);
+    }
     setPurchaseError('');
 
     try {
@@ -1920,7 +1930,10 @@ export default function App() {
       setPurchaseError(`Failed to fetch purchases: ${error.message}`);
       toast.error(`Failed to fetch purchases: ${error.message}`);
     } finally {
-      setLoadingPurchases(false);
+      if (isInitial) {
+        setLoadingPurchases(false);
+        isInitialLoadRef.current = false;
+      }
     }
   }, []); // Stable dependency array to avoid infinite loops and redundant re-renders.
 
@@ -1942,9 +1955,6 @@ export default function App() {
   useEffect(() => {
     if (clerkLoaded && currentUserProfile) {
       fetchPurchases();
-    } else if (clerkLoaded && !currentUserProfile) {
-      setPurchases([]);
-      setLoadingPurchases(false);
     }
   }, [clerkLoaded, currentUserProfile, fetchPurchases]);
 

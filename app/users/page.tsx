@@ -38,8 +38,8 @@ export default function UsersPage() {
   const [selectedUser, setSelectedUser] = useState<IUser | null>(null);
   const [refreshKey, setRefreshKey] = useState(0);
 
-  // Module-level access check (Super Admin or Admin only)
-  const hasAccess = currentUser?.role === 'super-admin' || currentUser?.role === 'admin';
+  // Module-level access check (Super Admin only — users:manage is super-admin only)
+  const hasAccess = currentUser?.role === 'super-admin';
 
   const handleEdit = (user: IUser) => {
     setSelectedUser(user);

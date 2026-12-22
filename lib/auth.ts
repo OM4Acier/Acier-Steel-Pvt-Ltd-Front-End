@@ -102,6 +102,7 @@ export const auth = {
         name: data.user.name || data.user.email.split('@')[0],
         email: data.user.email,
         role: data.user.role,
+        permissions: data.user.permissions || [],
         contactNo: data.user.contactNo,
         organization: data.user.organization,
         accessToken: token,

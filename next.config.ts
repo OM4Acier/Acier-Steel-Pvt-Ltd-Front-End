@@ -5,7 +5,6 @@ const nextConfig: NextConfig = {
     unoptimized: true,
   },
   output: 'export',
-  /* config options here */
 };
 
 export default nextConfig;

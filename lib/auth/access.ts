@@ -25,7 +25,13 @@
  */
 
 import type { UserProfile } from '@/types/rbac.types';
-import { Permission, ROLE_DEFAULTS } from '../config/permissions';
+import {
+  ALL_PERMISSIONS,
+  Permission,
+  PermissionRole,
+  ROLE_PERMISSIONS,
+  canRole,
+} from '../config/permissions';
 
 // ---------------------------------------------------------------------------
 // Options
@@ -45,12 +51,8 @@ interface CanDoOptions {
 // ---------------------------------------------------------------------------
 
 function checkOne(user: UserProfile, permission: Permission): boolean {
-  // Layer 1 — super-admin bypass
-  if (user.role === 'super-admin') return true;
-
-  // Layer 2 — role default
-  const defaultRoles = ROLE_DEFAULTS[permission];
-  if (defaultRoles?.has(user.role)) return true;
+  // Layer 1 & 2 — super-admin bypass + role default
+  if (canRole(user.role, permission)) return true;
 
   // Layer 3 — individual grant
   if (user.permissions?.includes(permission)) return true;
@@ -94,16 +96,15 @@ export function getUserPermissions(user: UserProfile | null): Permission[] {
 
   // Super-admin has everything
   if (user.role === 'super-admin') {
-    return Object.keys(ROLE_DEFAULTS) as Permission[];
+    return [...ALL_PERMISSIONS];
   }
 
   const result = new Set<Permission>();
 
   // Add role defaults
-  for (const [permission, roles] of Object.entries(ROLE_DEFAULTS)) {
-    if (roles.has(user.role)) {
-      result.add(permission as Permission);
-    }
+  const roleDefaults = ROLE_PERMISSIONS[user.role as PermissionRole] ?? [];
+  for (const permission of roleDefaults) {
+    result.add(permission);
   }
 
   // Add individual grants
