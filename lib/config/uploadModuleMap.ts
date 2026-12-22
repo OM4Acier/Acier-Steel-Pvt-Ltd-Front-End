@@ -18,9 +18,10 @@ export type UploadCategory =
   | 'productVoiceNote'
   | 'vehicleVoiceNote'
   | 'invoiceVoiceNote'
-  | 'lead-files';
+  | 'lead-files'
+  | 'refund-files';
 
-export type UploadModule = 'orders' | 'purchases' | 'leads';
+export type UploadModule = 'orders' | 'purchases' | 'leads' | 'refunds';
 
 export const UPLOAD_MODULE_FIELD_MAP: Record<
   UploadModule,
@@ -43,6 +44,9 @@ export const UPLOAD_MODULE_FIELD_MAP: Record<
   },
   leads: {
     'lead-files': 'uploadedFiles',
+  },
+  refunds: {
+    'refund-files': 'refundFiles',
   },
 };
 

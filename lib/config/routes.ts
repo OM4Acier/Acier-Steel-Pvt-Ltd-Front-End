@@ -284,17 +284,6 @@ export const PROTECTED_ROUTES: RouteConfig[] = [
     showInNav:            true,
     navOrder:             11,
   },
-  {
-    path:                 ROUTES.REFUND,
-    permission:           'public',
-    kind:                 'internal',
-    anonymous:            false,
-    label:                'Refund',
-    icon:                 CreditCard,
-    navColor:             'orange',
-    showInNav:            true,
-    navOrder:             11,
-  },
 {
     path:                 ROUTES.ACCOUNT,
     // "public" here means "no role check", not "unauthenticated" — AppShell

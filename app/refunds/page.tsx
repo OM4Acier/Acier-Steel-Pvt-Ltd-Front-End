@@ -99,13 +99,16 @@ export default function RefundsPage() {
         setRefunds((prev) =>
           prev.map((r) => (r.id === selectedRefund.id ? res.data.request : r)),
         );
+        return res.data.request;
       }
-    } else {
-      const res = await refundsApi.create(values);
-      if (res?.data?.request) {
-        setRefunds((prev) => [res.data.request, ...prev]);
-      }
+      return null;
     }
+    const res = await refundsApi.create(values);
+    if (res?.data?.request) {
+      setRefunds((prev) => [res.data.request, ...prev]);
+      return res.data.request;
+    }
+    return null;
   }
 
   const stats = useMemo(() => ({
@@ -114,8 +117,6 @@ export default function RefundsPage() {
     validated: refunds.filter((r) => r.status === 'Validated').length,
     approved: refunds.filter((r) => r.status === 'Approved').length,
     refunded: refunds.filter((r) => r.status === 'Refunded').length,
-    returned: refunds.filter((r) => r.status === 'Returned').length,
-    rejected: refunds.filter((r) => r.status === 'Rejected').length,
   }), [refunds]);
 
   if (loading) {
@@ -240,13 +241,6 @@ export default function RefundsPage() {
         />
       </div>
 
-      {/* Secondary stats row */}
-      <div className="grid grid-cols-2 lg:grid-cols-3 gap-3 mb-8 relative z-10">
-        <MiniStatCard label="Returned" value={stats.returned} accent="amber" />
-        <MiniStatCard label="Rejected" value={stats.rejected} accent="red" />
-        <MiniStatCard label="Success Rate" value={`${stats.total > 0 ? Math.round((stats.refunded / stats.total) * 100) : 0}%`} accent="emerald" />
-      </div>
-
       {/* Main Table Section */}
       <section className="glass-strong rounded-2xl p-6 border border-border/30 relative z-10">
         <Suspense
@@ -293,6 +287,7 @@ export default function RefundsPage() {
         <RefundFormDialog
           refund={selectedRefund}
           onSubmit={handleFormSubmit}
+          onFilesChanged={() => loadData(true)}
           onClose={() => {
             setShowFormDialog(false);
             setSelectedRefund(null);
@@ -346,31 +341,6 @@ function EcoStatCard({ label, value, icon: Icon, trend, accent }: EcoStatCardPro
         </span>
         <Leaf className="w-3.5 h-3.5 text-emerald-500/50 group-hover:text-emerald-500 transition-colors" />
       </div>
-    </div>
-  );
-}
-
-/* ──────────────────────────────────────────────
-   Mini Stat Card — compact eco indicator
-   ────────────────────────────────────────────── */
-interface MiniStatCardProps {
-  label: string;
-  value: number | string;
-  accent: 'emerald' | 'amber' | 'red' | 'green';
-}
-
-function MiniStatCard({ label, value, accent }: MiniStatCardProps) {
-  const accentMap = {
-    emerald: 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border-emerald-500/20',
-    amber: 'bg-amber-500/10 text-amber-700 dark:text-amber-400 border-amber-500/20',
-    red: 'bg-red-500/10 text-red-700 dark:text-red-400 border-red-500/20',
-    green: 'bg-green-500/10 text-green-700 dark:text-green-400 border-green-500/20',
-  };
-
-  return (
-    <div className={`glass rounded-xl p-4 border ${accentMap[accent]}`}>
-      <p className="text-xs font-medium text-muted-foreground uppercase tracking-wider mb-1">{label}</p>
-      <p className="text-xl font-bold">{value}</p>
     </div>
   );
 }

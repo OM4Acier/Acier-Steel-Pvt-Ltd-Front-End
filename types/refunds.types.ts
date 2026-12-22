@@ -31,6 +31,11 @@ export interface RefundPermissions {
   canComplete: boolean;
 }
 
+export interface RefundFile {
+  fileId: string;
+  filename: string;
+}
+
 export interface RefundRequest {
   id: string;
   customerName: string;
@@ -38,6 +43,7 @@ export interface RefundRequest {
   amountPaise: number;
   bankDetails: string;
   status: RefundStatus;
+  refundFiles?: RefundFile[];
   version: number;
   createdBy: string;
   createdAt: Date;

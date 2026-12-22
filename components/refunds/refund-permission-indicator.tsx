@@ -36,12 +36,6 @@ export const RefundPermissionIndicator: React.FC<RefundPermissionIndicatorProps>
           <Leaf className="w-2.5 h-2.5 text-white" />
         </span>
       </div>
-      <span className={cn(
-        'text-muted-foreground font-medium',
-        hasAllPerms ? 'text-emerald-700 dark:text-emerald-400' : 'opacity-70',
-      )}>
-        {hasAllPerms ? 'Full Access' : `${permCount}/5 Permissions`}
-      </span>
       {!hasAllPerms && permCount > 0 && (
         <span className="flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-100 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-400 text-xs font-medium">
           <Recycle className="w-3 h-3" />

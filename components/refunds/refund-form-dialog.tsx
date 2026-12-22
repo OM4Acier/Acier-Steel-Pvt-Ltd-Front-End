@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   Dialog,
   DialogContent,
@@ -13,13 +13,17 @@ import { Textarea } from '@/components/ui/textarea';
 import { useForm } from 'react-hook-form';
 import { z } from 'zod';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { Leaf, Sparkles, AlertCircle } from 'lucide-react';
-import type { CreateRefundInput, RefundRequest } from '@/types/refunds.types';
+import { Leaf, Sparkles, AlertCircle, Paperclip } from 'lucide-react';
+import type { CreateRefundInput, RefundFile, RefundRequest } from '@/types/refunds.types';
+import { FileUploadSection } from '@/components/FileUploadSection';
+import { uploadsV2Api } from '@/lib/api/endpoints/uploadsV2Api';
+import { processFilesToPdf, pdfBytesToNativeFile, formatFileSize } from '@/lib/utils/pdfMergeUtils';
 
 export interface RefundFormDialogProps {
   refund?: RefundRequest | null;
-  onSubmit: (values: CreateRefundInput) => Promise<void>;
+  onSubmit: (values: CreateRefundInput) => Promise<RefundRequest | null>;
   onClose: () => void;
+  onFilesChanged?: () => void;
 }
 
 const refundFormSchema = z.object({
@@ -35,10 +39,35 @@ export const RefundFormDialog: React.FC<RefundFormDialogProps> = ({
   refund,
   onSubmit,
   onClose,
+  onFilesChanged,
 }) => {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [pendingFiles, setPendingFiles] = useState<File[]>([]);
+  const [uploadedFiles, setUploadedFiles] = useState<RefundFile[]>(refund?.refundFiles ?? []);
   const isEditing = Boolean(refund);
+
+  const mergePreview = useMemo(
+    () =>
+      pendingFiles.length > 0
+        ? { fileCount: pendingFiles.length, totalSize: pendingFiles.reduce((sum, f) => sum + f.size, 0) }
+        : null,
+    [pendingFiles],
+  );
+
+  const handleFilesAdd = (files: File[]) => setPendingFiles((prev) => [...prev, ...files]);
+  const handleFileRemove = (index: number) => setPendingFiles((prev) => prev.filter((_, i) => i !== index));
+
+  const handleUploadedFileDelete = async (fileId: string) => {
+    try {
+      await uploadsV2Api.deleteFile('refunds', fileId);
+      setUploadedFiles((prev) => prev.filter((f) => f.fileId !== fileId));
+      onFilesChanged?.();
+    } catch (err) {
+      console.error('Failed to delete refund file:', err);
+      setError('Failed to delete file. Please try again.');
+    }
+  };
 
   const {
     register,
@@ -59,15 +88,46 @@ export const RefundFormDialog: React.FC<RefundFormDialogProps> = ({
     setError(null);
 
     try {
-      await onSubmit({
+      const saved = await onSubmit({
         customerName: data.customerName,
         amountPaise: Math.round(data.amountRupees * 100),
         bankDetails: data.bankDetails,
         reason: data.reason || '',
       });
+
+      // Merge pending files into a single PDF and upload via V2 endpoint.
+      // For new refunds the upload happens after creation, using the new refund's id.
+      const targetId = isEditing && refund ? refund.id : saved?.id ?? null;
+      if (pendingFiles.length > 0) {
+        if (!targetId) {
+          throw new Error('Refund was saved but its id was not returned; files were not uploaded.');
+        }
+        const { pdfBytes, filename } = await processFilesToPdf(pendingFiles, 'refund-files');
+        const nativePdfFile = pdfBytesToNativeFile(pdfBytes, filename);
+        const uploadRes = await uploadsV2Api.uploadFiles({
+          module: 'refunds',
+          category: 'refund-files',
+          parentId: targetId,
+          files: [nativePdfFile],
+        });
+        const uploaded = (uploadRes?.results ?? [])
+          .filter((r) => r.status === 'uploaded' && r.driveFileId)
+          .map((r) => ({ fileId: r.driveFileId as string, filename: r.name }));
+        setUploadedFiles((prev) => [...prev, ...uploaded]);
+        setPendingFiles([]);
+        onFilesChanged?.();
+        console.info(`Uploaded ${filename} (${formatFileSize(pdfBytes.length)})`);
+      }
+
       onClose();
     } catch (err) {
-      setError(isEditing ? 'Failed to update refund request.' : 'Failed to create refund request.');
+      setError(
+        pendingFiles.length > 0
+          ? 'Refund saved, but file upload failed. Please try adding the files again.'
+          : isEditing
+            ? 'Failed to update refund request.'
+            : 'Failed to create refund request.',
+      );
       console.error('Refund form error:', err);
     } finally {
       setIsSubmitting(false);
@@ -76,7 +136,7 @@ export const RefundFormDialog: React.FC<RefundFormDialogProps> = ({
 
   return (
     <Dialog open={true} onOpenChange={onClose}>
-      <DialogContent className="sm:max-w-lg glass-strong border border-border/30">
+      <DialogContent className="sm:max-w-lg glass-strong border border-border/30 max-h-[90vh] overflow-y-auto">
         <DialogHeader>
           <div className="flex items-center gap-2 mb-2">
             <div className="p-2 rounded-xl bg-gradient-to-br from-emerald-500 to-teal-600">
@@ -147,6 +207,22 @@ export const RefundFormDialog: React.FC<RefundFormDialogProps> = ({
               <p className="mt-1 text-xs text-red-600 dark:text-red-400">{errors.reason.message}</p>
             )}
           </div>
+
+          <FileUploadSection
+              stage="refund-files"
+              title="Refund Files"
+              icon={<Paperclip className="w-5 h-5 text-gray-500 dark:text-gray-400" />}
+              pendingFiles={pendingFiles}
+              uploadedFiles={uploadedFiles}
+              canEdit={!isSubmitting}
+              canDelete={!isSubmitting}
+              onFilesAdd={handleFilesAdd}
+              onFileRemove={handleFileRemove}
+              onUploadedFileDelete={handleUploadedFileDelete}
+              mergePreview={mergePreview}
+              defaultOpen={true}
+              emptyMessage={isEditing ? 'No files attached to this refund yet.' : 'Files will be uploaded after the refund is created.'}
+            />
 
           {error && (
             <div className="p-3 rounded-lg bg-red-50 dark:bg-red-950/30 border border-red-200 dark:border-red-800/40 text-sm text-red-700 dark:text-red-400 flex items-center gap-2">
