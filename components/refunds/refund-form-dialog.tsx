@@ -45,7 +45,10 @@ export const RefundFormDialog: React.FC<RefundFormDialogProps> = ({
   const [error, setError] = useState<string | null>(null);
   const [pendingFiles, setPendingFiles] = useState<File[]>([]);
   const [uploadedFiles, setUploadedFiles] = useState<RefundFile[]>(refund?.refundFiles ?? []);
+  const [createdRefund, setCreatedRefund] = useState<RefundRequest | null>(null);
+  const activeRefund = refund ?? createdRefund;
   const isEditing = Boolean(refund);
+  const isRetryingUpload = Boolean(!refund && createdRefund);
 
   const mergePreview = useMemo(
     () =>
@@ -88,47 +91,83 @@ export const RefundFormDialog: React.FC<RefundFormDialogProps> = ({
     setError(null);
 
     try {
-      const saved = await onSubmit({
-        customerName: data.customerName,
-        amountPaise: Math.round(data.amountRupees * 100),
-        bankDetails: data.bankDetails,
-        reason: data.reason || '',
-      });
+      let targetRefund = activeRefund;
+
+      // Save refund only when not already created in this dialog session.
+      // Prevents duplicate refund creation when retrying a failed file upload.
+      if (!isRetryingUpload) {
+        try {
+          const saved = await onSubmit({
+            customerName: data.customerName,
+            amountPaise: Math.round(data.amountRupees * 100),
+            bankDetails: data.bankDetails,
+            reason: data.reason || '',
+          });
+          if (!saved?.id) {
+            setError(
+              isEditing
+                ? 'Failed to update refund request.'
+                : 'Refund was saved but its id was not returned.',
+            );
+            return;
+          }
+          targetRefund = saved;
+          if (!isEditing) {
+            setCreatedRefund(saved);
+          }
+        } catch (err) {
+          setError(
+            isEditing
+              ? 'Failed to update refund request.'
+              : 'Failed to create refund request.',
+          );
+          console.error('Refund save error:', err);
+          return;
+        }
+      }
 
       // Merge pending files into a single PDF and upload via V2 endpoint.
-      // For new refunds the upload happens after creation, using the new refund's id.
-      const targetId = isEditing && refund ? refund.id : saved?.id ?? null;
       if (pendingFiles.length > 0) {
+        const targetId = targetRefund?.id ?? null;
         if (!targetId) {
-          throw new Error('Refund was saved but its id was not returned; files were not uploaded.');
+          setError('Refund was saved but its id was not returned; files were not uploaded.');
+          return;
         }
-        const { pdfBytes, filename } = await processFilesToPdf(pendingFiles, 'refund-files');
-        const nativePdfFile = pdfBytesToNativeFile(pdfBytes, filename);
-        const uploadRes = await uploadsV2Api.uploadFiles({
-          module: 'refunds',
-          category: 'refund-files',
-          parentId: targetId,
-          files: [nativePdfFile],
-        });
-        const uploaded = (uploadRes?.results ?? [])
-          .filter((r) => r.status === 'uploaded' && r.driveFileId)
-          .map((r) => ({ fileId: r.driveFileId as string, filename: r.name }));
-        setUploadedFiles((prev) => [...prev, ...uploaded]);
-        setPendingFiles([]);
-        onFilesChanged?.();
-        console.info(`Uploaded ${filename} (${formatFileSize(pdfBytes.length)})`);
+        try {
+          const { pdfBytes, filename } = await processFilesToPdf(pendingFiles, 'refund-files');
+          const nativePdfFile = pdfBytesToNativeFile(pdfBytes, filename);
+          const uploadRes = await uploadsV2Api.uploadFiles({
+            module: 'refunds',
+            category: 'refund-files',
+            parentId: targetId,
+            files: [nativePdfFile],
+          });
+          const results = uploadRes?.results ?? [];
+          const uploaded = results
+            .filter((r) => r.status === 'uploaded' && r.driveFileId)
+            .map((r) => ({ fileId: r.driveFileId as string, filename: r.name }));
+          const failed = results.filter((r) => r.status !== 'uploaded');
+
+          if (uploaded.length > 0) {
+            setUploadedFiles((prev) => [...prev, ...uploaded]);
+            onFilesChanged?.();
+          }
+
+          if (failed.length > 0 || uploaded.length === 0) {
+            setError('Refund saved, but file upload failed. Click "Retry File Upload" to try again.');
+            return;
+          }
+
+          setPendingFiles([]);
+          console.info(`Uploaded ${filename} (${formatFileSize(pdfBytes.length)})`);
+        } catch (err) {
+          setError('Refund saved, but file upload failed. Click "Retry File Upload" to try again.');
+          console.error('Refund file upload error:', err);
+          return;
+        }
       }
 
       onClose();
-    } catch (err) {
-      setError(
-        pendingFiles.length > 0
-          ? 'Refund saved, but file upload failed. Please try adding the files again.'
-          : isEditing
-            ? 'Failed to update refund request.'
-            : 'Failed to create refund request.',
-      );
-      console.error('Refund form error:', err);
     } finally {
       setIsSubmitting(false);
     }
@@ -240,7 +279,15 @@ export const RefundFormDialog: React.FC<RefundFormDialogProps> = ({
               disabled={isSubmitting}
               className="bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white"
             >
-              {isSubmitting ? 'Saving…' : isEditing ? 'Save Changes' : 'Create Refund'}
+              {isSubmitting
+                ? 'Saving…'
+                : isRetryingUpload
+                  ? pendingFiles.length > 0
+                    ? 'Retry File Upload'
+                    : 'Done'
+                  : isEditing
+                    ? 'Save Changes'
+                    : 'Create Refund'}
             </Button>
           </DialogFooter>
         </form>
