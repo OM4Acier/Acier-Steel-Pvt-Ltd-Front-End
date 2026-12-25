@@ -43,6 +43,7 @@ export interface RefundRequest {
   amountPaise: number;
   bankDetails: string;
   status: RefundStatus;
+  files?: RefundFile[];
   refundFiles?: RefundFile[];
   version: number;
   createdBy: string;

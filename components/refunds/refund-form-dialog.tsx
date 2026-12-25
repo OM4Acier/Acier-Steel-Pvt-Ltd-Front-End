@@ -18,6 +18,7 @@ import type { CreateRefundInput, RefundFile, RefundRequest } from '@/types/refun
 import { FileUploadSection } from '@/components/FileUploadSection';
 import { uploadsV2Api } from '@/lib/api/endpoints/uploadsV2Api';
 import { processFilesToPdf, pdfBytesToNativeFile, formatFileSize } from '@/lib/utils/pdfMergeUtils';
+import { useUsersMap } from '@/hooks/useUsersMap';
 
 export interface RefundFormDialogProps {
   refund?: RefundRequest | null;
@@ -44,8 +45,11 @@ export const RefundFormDialog: React.FC<RefundFormDialogProps> = ({
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [pendingFiles, setPendingFiles] = useState<File[]>([]);
-  const [uploadedFiles, setUploadedFiles] = useState<RefundFile[]>(refund?.refundFiles ?? []);
+  const [uploadedFiles, setUploadedFiles] = useState<RefundFile[]>(
+    refund?.files ?? refund?.refundFiles ?? [],
+  );
   const [createdRefund, setCreatedRefund] = useState<RefundRequest | null>(null);
+  const { getUserName } = useUsersMap();
   const activeRefund = refund ?? createdRefund;
   const isEditing = Boolean(refund);
   const isRetryingUpload = Boolean(!refund && createdRefund);
@@ -175,15 +179,22 @@ export const RefundFormDialog: React.FC<RefundFormDialogProps> = ({
 
   return (
     <Dialog open={true} onOpenChange={onClose}>
-      <DialogContent className="sm:max-w-lg glass-strong border border-border/30 max-h-[90vh] overflow-y-auto">
+      <DialogContent className="sm:max-w-lg lg:max-w-4xl glass-strong border border-border/30 max-h-[90vh] overflow-y-auto">
         <DialogHeader>
           <div className="flex items-center gap-2 mb-2">
             <div className="p-2 rounded-xl bg-gradient-to-br from-emerald-500 to-teal-600">
               {isEditing ? <Leaf className="w-5 h-5 text-white" /> : <Sparkles className="w-5 h-5 text-white" />}
             </div>
-            <DialogTitle className="text-xl font-bold">
-              {isEditing ? `Edit Refund: ${refund?.customerName}` : 'New Refund Request'}
-            </DialogTitle>
+            <div className="min-w-0">
+              <DialogTitle className="text-xl font-bold">
+                {isEditing ? `Edit Refund: ${refund?.customerName}` : 'New Refund Request'}
+              </DialogTitle>
+              {isEditing && refund?.createdBy && (
+                <p className="text-xs text-muted-foreground mt-0.5">
+                  Created by {getUserName(refund.createdBy)}
+                </p>
+              )}
+            </div>
           </div>
           <DialogDescription className="text-muted-foreground">
             {isEditing
@@ -193,75 +204,81 @@ export const RefundFormDialog: React.FC<RefundFormDialogProps> = ({
         </DialogHeader>
 
         <form onSubmit={handleFormSubmit} className="space-y-4 pt-2">
-          <div>
-            <label className="block text-sm font-medium text-foreground mb-1.5">Customer Name</label>
-            <Input
-              {...register('customerName')}
-              placeholder="e.g. Aarav Sharma"
-              disabled={isSubmitting}
-            />
-            {errors.customerName && (
-              <p className="mt-1 text-xs text-red-600 dark:text-red-400">{errors.customerName.message}</p>
-            )}
-          </div>
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+            <div className="space-y-4">
+              <div>
+                <label className="block text-sm font-medium text-foreground mb-1.5">Customer Name</label>
+                <Input
+                  {...register('customerName')}
+                  placeholder="e.g. Aarav Sharma"
+                  disabled={isSubmitting}
+                />
+                {errors.customerName && (
+                  <p className="mt-1 text-xs text-red-600 dark:text-red-400">{errors.customerName.message}</p>
+                )}
+              </div>
 
-          <div>
-            <label className="block text-sm font-medium text-foreground mb-1.5">Amount (₹)</label>
-            <Input
-              type="number"
-              step="0.01"
-              min="0.01"
-              {...register('amountRupees', { valueAsNumber: true })}
-              placeholder="e.g. 499.00"
-              disabled={isSubmitting}
-            />
-            {errors.amountRupees && (
-              <p className="mt-1 text-xs text-red-600 dark:text-red-400">{errors.amountRupees.message}</p>
-            )}
-          </div>
+              <div>
+                <label className="block text-sm font-medium text-foreground mb-1.5">Amount (₹)</label>
+                <Input
+                  type="number"
+                  step="0.01"
+                  min="0.01"
+                  {...register('amountRupees', { valueAsNumber: true })}
+                  placeholder="e.g. 499.00"
+                  disabled={isSubmitting}
+                />
+                {errors.amountRupees && (
+                  <p className="mt-1 text-xs text-red-600 dark:text-red-400">{errors.amountRupees.message}</p>
+                )}
+              </div>
 
-          <div>
-            <label className="block text-sm font-medium text-foreground mb-1.5">
-              Bank Details &amp; Refund Information
-            </label>
-            <Textarea
-              {...register('bankDetails')}
-              placeholder="Enter bank details, transaction date, or any information to share with the approver team…"
-              rows={4}
-              disabled={isSubmitting}
-            />
-            {errors.bankDetails && (
-              <p className="mt-1 text-xs text-red-600 dark:text-red-400">{errors.bankDetails.message}</p>
-            )}
-          </div>
+              <div>
+                <label className="block text-sm font-medium text-foreground mb-1.5">
+                  Bank Details &amp; Refund Information
+                </label>
+                <Textarea
+                  {...register('bankDetails')}
+                  placeholder="Enter bank details, transaction date, or any information to share with the approver team…"
+                  rows={4}
+                  disabled={isSubmitting}
+                />
+                {errors.bankDetails && (
+                  <p className="mt-1 text-xs text-red-600 dark:text-red-400">{errors.bankDetails.message}</p>
+                )}
+              </div>
 
-          <div>
-            <label className="block text-sm font-medium text-foreground mb-1.5">Refund Reason (Optional)</label>
-            <Input
-              {...register('reason')}
-              placeholder="e.g. Duplicate payment, order cancelled"
-              disabled={isSubmitting}
-            />
-            {errors.reason && (
-              <p className="mt-1 text-xs text-red-600 dark:text-red-400">{errors.reason.message}</p>
-            )}
-          </div>
+              <div>
+                <label className="block text-sm font-medium text-foreground mb-1.5">Refund Reason (Optional)</label>
+                <Input
+                  {...register('reason')}
+                  placeholder="e.g. Duplicate payment, order cancelled"
+                  disabled={isSubmitting}
+                />
+                {errors.reason && (
+                  <p className="mt-1 text-xs text-red-600 dark:text-red-400">{errors.reason.message}</p>
+                )}
+              </div>
+            </div>
 
-          <FileUploadSection
-              stage="refund-files"
-              title="Refund Files"
-              icon={<Paperclip className="w-5 h-5 text-gray-500 dark:text-gray-400" />}
-              pendingFiles={pendingFiles}
-              uploadedFiles={uploadedFiles}
-              canEdit={!isSubmitting}
-              canDelete={!isSubmitting}
-              onFilesAdd={handleFilesAdd}
-              onFileRemove={handleFileRemove}
-              onUploadedFileDelete={handleUploadedFileDelete}
-              mergePreview={mergePreview}
-              defaultOpen={true}
-              emptyMessage={isEditing ? 'No files attached to this refund yet.' : 'Files will be uploaded after the refund is created.'}
-            />
+            <div className="min-w-0">
+              <FileUploadSection
+                stage="refund-files"
+                title="Refund Files"
+                icon={<Paperclip className="w-5 h-5 text-gray-500 dark:text-gray-400" />}
+                pendingFiles={pendingFiles}
+                uploadedFiles={uploadedFiles}
+                canEdit={!isSubmitting}
+                canDelete={!isSubmitting}
+                onFilesAdd={handleFilesAdd}
+                onFileRemove={handleFileRemove}
+                onUploadedFileDelete={handleUploadedFileDelete}
+                mergePreview={mergePreview}
+                defaultOpen={true}
+                emptyMessage={isEditing ? 'No files attached to this refund yet.' : 'Files will be uploaded after the refund is created.'}
+              />
+            </div>
+          </div>
 
           {error && (
             <div className="p-3 rounded-lg bg-red-50 dark:bg-red-950/30 border border-red-200 dark:border-red-800/40 text-sm text-red-700 dark:text-red-400 flex items-center gap-2">

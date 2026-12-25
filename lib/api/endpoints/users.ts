@@ -30,6 +30,28 @@ export const usersApi = {
   },
 
   /**
+   * List all users in public format (non-admin-exclusive)
+   * GET /api/users/public
+   */
+  getPublicUsers: async (): Promise<Partial<IUser>[]> => {
+    const res = await apiClient.get<any>('/users/public');
+    if (Array.isArray(res)) return res;
+    if (Array.isArray(res?.users)) return res.users;
+    if (Array.isArray(res?.data)) return res.data;
+    if (Array.isArray(res?.data?.users)) return res.data.users;
+    return [];
+  },
+
+  /**
+   * Get a single user in public format by clerkId (non-admin-exclusive)
+   * GET /api/users/public/:clerkId
+   */
+  getPublicUser: async (clerkId: string): Promise<Partial<IUser> | null> => {
+    const res = await apiClient.get<any>(`/users/public/${encodeURIComponent(clerkId)}`);
+    return res?.user ?? res?.data ?? res ?? null;
+  },
+
+  /**
    * Create a new user in Clerk + MongoDB
    * POST /api/admin/users
    */

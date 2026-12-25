@@ -18,6 +18,7 @@ import { cn } from '@/lib/utils';
 import { TrendingUp, XCircle, Leaf, Sparkles, ArrowRight, AlertCircle } from 'lucide-react';
 import type { RefundRequest, RefundAction, RefundPermissions } from '@/types/refunds.types';
 import { getAllowedTransitionRules } from '@/lib/refunds/state-machine';
+import { useUsersMap } from '@/hooks/useUsersMap';
 
 export interface RefundTransitionFormProps {
   refund: RefundRequest;
@@ -103,6 +104,7 @@ export const RefundTransitionForm: React.FC<RefundTransitionFormProps> = ({
 }) => {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const { getUserName } = useUsersMap();
 
   const allowedRules = getAllowedTransitionRules(refund.status, permissions);
   const defaultAction = allowedRules[0]?.action ?? 'validate';
@@ -158,7 +160,14 @@ export const RefundTransitionForm: React.FC<RefundTransitionFormProps> = ({
             <div className="p-2 rounded-xl bg-gradient-to-br from-emerald-500 to-teal-600">
               <Leaf className="w-5 h-5 text-white" />
             </div>
-            <DialogTitle className="text-xl font-bold">Transition Refund: {refund.customerName}</DialogTitle>
+            <div className="min-w-0">
+              <DialogTitle className="text-xl font-bold">Transition Refund: {refund.customerName}</DialogTitle>
+              {refund.createdBy && (
+                <p className="text-xs text-muted-foreground mt-0.5">
+                  Created by {getUserName(refund.createdBy)}
+                </p>
+              )}
+            </div>
           </div>
           <DialogDescription className="text-muted-foreground">
             Select a workflow action and provide a reason if required
