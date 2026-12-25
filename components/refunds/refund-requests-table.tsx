@@ -77,45 +77,48 @@ export const RefundRequestsTable: React.FC<RefundRequestsTableProps> = ({
                 )}
               </TableCell>
               <TableCell className="whitespace-normal">
-                {refund.refundFiles && refund.refundFiles.length > 0 ? (
-                  <div className="space-y-2">
-                    {refund.refundFiles.map((file) => (
-                      <div key={file.fileId} className="flex items-center justify-between gap-2">
-                        <span
-                          className="text-sm text-foreground truncate flex-1 pr-1"
-                          title={file.filename}
-                        >
-                          <Paperclip className="w-3.5 h-3.5 text-muted-foreground/50 mr-1.5 flex-shrink-0" />
-                          {file.filename}
-                        </span>
-                        <div className="flex items-center gap-1 flex-shrink-0">
-                          <a
-                            href={`https://drive.google.com/file/d/${file.fileId}/preview`}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="text-xs text-blue-600 dark:text-blue-400 hover:text-blue-800 dark:hover:text-blue-300 flex items-center gap-1 px-2 py-1 rounded bg-blue-50/50 dark:bg-blue-900/30 border border-blue-100/50 dark:border-blue-900/30 transition-colors"
-                            title={`View ${file.filename}`}
-                            aria-label={`View ${file.filename}`}
+                {(() => {
+                  const files = refund.files ?? refund.refundFiles ?? [];
+                  return files.length > 0 ? (
+                    <div className="space-y-2">
+                      {files.map((file) => (
+                        <div key={file.fileId} className="flex items-center justify-between gap-2">
+                          <span
+                            className="text-sm text-foreground flex-1 pr-1 whitespace-nowrap"
+                            title={file.filename}
                           >
-                            <ExternalLink className="w-3 h-3" /> View
-                          </a>
-                          <a
-                            href={`https://drive.google.com/uc?export=download&id=${file.fileId}`}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="text-xs text-emerald-600 dark:text-emerald-400 hover:text-emerald-800 dark:hover:text-emerald-300 flex items-center gap-1 px-2 py-1 rounded bg-emerald-50/50 dark:bg-emerald-900/30 border border-emerald-100/50 dark:border-emerald-900/30 transition-colors"
-                            title={`Download ${file.filename}`}
-                            aria-label={`Download ${file.filename}`}
-                          >
-                            <Download className="w-3 h-3" /> Save
-                          </a>
+                            <Paperclip className="w-3.5 h-3.5 text-muted-foreground/50 mr-1.5 flex-shrink-0 inline" />
+                            {file.filename.length > 10 ? `${file.filename.slice(0, 10)}…` : file.filename}
+                          </span>
+                          <div className="flex items-center gap-1 flex-shrink-0">
+                            <a
+                              href={`https://drive.google.com/file/d/${file.fileId}/preview`}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="text-xs text-blue-600 dark:text-blue-400 hover:text-blue-800 dark:hover:text-blue-300 flex items-center gap-1 px-2 py-1 rounded bg-blue-50/50 dark:bg-blue-900/30 border border-blue-100/50 dark:border-blue-900/30 transition-colors"
+                              title={`View ${file.filename}`}
+                              aria-label={`View ${file.filename}`}
+                            >
+                              <ExternalLink className="w-3 h-3" /> View
+                            </a>
+                            <a
+                              href={`https://drive.google.com/uc?export=download&id=${file.fileId}`}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="text-xs text-emerald-600 dark:text-emerald-400 hover:text-emerald-800 dark:hover:text-emerald-300 flex items-center gap-1 px-2 py-1 rounded bg-emerald-50/50 dark:bg-emerald-900/30 border border-emerald-100/50 dark:border-emerald-900/30 transition-colors"
+                              title={`Download ${file.filename}`}
+                              aria-label={`Download ${file.filename}`}
+                            >
+                              <Download className="w-3 h-3" /> Save
+                            </a>
+                          </div>
                         </div>
-                      </div>
-                    ))}
-                  </div>
-                ) : (
-                  <span className="text-sm text-muted-foreground">—</span>
-                )}
+                      ))}
+                    </div>
+                  ) : (
+                    <span className="text-sm text-muted-foreground">—</span>
+                  );
+                })()}
               </TableCell>
               <TableCell className="text-right whitespace-nowrap font-medium tabular-nums">
                 {formatAmount(refund.amountPaise)}

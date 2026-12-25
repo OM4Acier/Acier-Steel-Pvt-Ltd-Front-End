@@ -1895,6 +1895,7 @@ export default function App() {
 
   const [purchases, setPurchases] = useState<Purchase[]>([]);
   const [loadingPurchases, setLoadingPurchases] = useState<boolean>(true);
+  const [isRefreshing, setIsRefreshing] = useState<boolean>(false);
   const [purchaseError, setPurchaseError] = useState<string>('');
   const isInitialLoadRef = useRef(true);
 
@@ -1920,6 +1921,8 @@ export default function App() {
     const isInitial = isInitialLoadRef.current;
     if (isInitial) {
       setLoadingPurchases(true);
+    } else {
+      setIsRefreshing(true);
     }
     setPurchaseError('');
 
@@ -1933,6 +1936,8 @@ export default function App() {
       if (isInitial) {
         setLoadingPurchases(false);
         isInitialLoadRef.current = false;
+      } else {
+        setIsRefreshing(false);
       }
     }
   }, []); // Stable dependency array to avoid infinite loops and redundant re-renders.
@@ -1995,7 +2000,7 @@ export default function App() {
         <NavButton
           type="refresh"
           onClick={() => fetchPurchases()}
-          isLoading={loadingPurchases}
+          isLoading={loadingPurchases || isRefreshing}
         />
       </NavbarExtension>
 
